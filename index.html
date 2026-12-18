@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SKYBLITZ · Cloud9 × JetBrains Reflex Arena</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="hud-bar">
+        <div class="brand-group">
+          <div class="brand-badge">SB</div>
+          <div>
+            <div class="brand-title">SKYBLITZ · REFLEX ARENA</div>
+            <div class="brand-sub" id="booth-name-label">CLOUD9 × JETBRAINS · BOOTH #01</div>
+          </div>
+        </div>
+
+        <div class="hud-metrics">
+          <div class="hud-pill highlight">
+            <span class="hud-label">Score</span>
+            <span class="hud-value cyan" id="hud-score">0</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">Combo</span>
+            <span class="hud-value gold" id="hud-combo">0 (1x)</span>
+          </div>
+          <div class="hud-pill" id="hud-timer-pill">
+            <span class="hud-label" id="hud-timer-label">Time</span>
+            <span class="hud-value" id="hud-timer">45.0s</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">Accuracy</span>
+            <span class="hud-value" id="hud-accuracy">100%</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">Last Snap</span>
+            <span class="hud-value pink" id="hud-reaction">-- ms</span>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <a class="icon-btn" href="./leaderboard.html" target="_blank" rel="noopener" id="open-board-btn">
+            📺 Monitor 2 Board
+          </a>
+          <button class="icon-btn" id="sound-toggle-btn" type="button">🔊 SFX On</button>
+          <button class="icon-btn" id="staff-open-btn" type="button" title="Booth Staff Controls (Shift+K)">
+            ⚙ Booth Staff
+          </button>
+        </div>
+      </header>
+
+      <main class="arena-wrapper" id="arena-wrapper">
+        <canvas id="game-canvas" aria-label="SKYBLITZ Reflex Arena"></canvas>
+
+        <!-- Start / Attract Mode Overlay -->
+        <section class="overlay" id="start-overlay">
+          <div class="panel">
+            <div class="kicker">⚡ CLOUD9 × JETBRAINS · EVENT BOOTH EDITION</div>
+            <h1 class="hero-title">SKYBLITZ: REFLEX ARENA</h1>
+            <p class="hero-desc">
+              Mouse-only esports flick-shot &amp; reaction drill built for live event booths.
+              Zero tutorial — lock your callsign, click Play, and chase the #1 spot on Monitor 2.
+            </p>
+
+            <div class="mode-grid">
+              <button type="button" class="mode-card active" data-mode="blitz" id="mode-blitz-btn">
+                <div class="mode-card-title">
+                  <span>🎯 BOOTH BLITZ</span>
+                  <span class="mode-tag">45 SEC · RANKED</span>
+                </div>
+                <div class="mode-card-sub">
+                  3 escalating phases: Sky Orbs, Clutch Cores, Tracking Drones &amp; Decoy Traps. Chain up to 5x Overdrive!
+                </div>
+              </button>
+
+              <button type="button" class="mode-card" data-mode="reaction" id="mode-reaction-btn">
+                <div class="mode-card-title">
+                  <span>⚡ REACTION DUEL</span>
+                  <span class="mode-tag">10 ROUNDS · MS TEST</span>
+                </div>
+                <div class="mode-card-sub">
+                  Hold fire during amber lock, then snap the instant the emerald node flashes. Pure millisecond reflex test!
+                </div>
+              </button>
+            </div>
+
+            <div class="legend-strip">
+              <div class="legend-item">
+                <span class="dot cyan"></span>
+                <div>
+                  <div class="legend-title">Sky Orb</div>
+                  <div class="legend-pts">+100 + Speed</div>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="dot gold"></span>
+                <div>
+                  <div class="legend-title">Clutch Core</div>
+                  <div class="legend-pts">+220 Shrinking</div>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="dot purple"></span>
+                <div>
+                  <div class="legend-title">Tracker Drone</div>
+                  <div class="legend-pts">+180 Moving</div>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="dot red"></span>
+                <div>
+                  <div class="legend-title">Decoy Trap</div>
+                  <div class="legend-pts">-250 Don't Shoot!</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="start-row">
+              <input
+                type="text"
+                id="callsign-input"
+                class="callsign-input"
+                maxlength="14"
+                placeholder="ENTER CALLSIGN (E.G. C9_NOVA)"
+                value="C9_FAN"
+                aria-label="Player Callsign"
+              />
+              <button type="button" class="btn-primary" id="start-play-btn">PLAY NOW →</button>
+            </div>
+
+            <div class="mini-board">
+              <span id="daily-record-banner">🏆 Today's #1: <strong>No scores yet — claim the crown!</strong></span>
+              <span id="booth-runs-badge">Offline Local Sync Ready · 0 runs today</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- End-of-Session Telemetry Overlay -->
+        <section class="overlay hidden" id="gameover-overlay">
+          <div class="panel">
+            <div class="result-header">
+              <div>
+                <div class="kicker" id="result-mode-badge">BOOTH BLITZ COMPLETE</div>
+                <div class="final-score-big" id="result-score">0</div>
+              </div>
+              <div style="text-align: right;">
+                <div class="rank-pill" id="result-rank-pill">RADIANT SKY</div>
+                <div style="margin-top: 8px; font-size: 12px; color: var(--text-muted);" id="result-board-pos">
+                  Ranked #1 on Daily Booth Board
+                </div>
+              </div>
+            </div>
+
+            <div class="telemetry-grid">
+              <div class="stat-card">
+                <div class="stat-card-val" id="stat-avg-ms" style="color: var(--c9-cyan);">-- ms</div>
+                <div class="stat-card-label">Avg Reaction</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-val" id="stat-best-ms" style="color: var(--emerald);">-- ms</div>
+                <div class="stat-card-label">Fastest Snap</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-val" id="stat-accuracy" style="color: var(--gold);">0%</div>
+                <div class="stat-card-label">Flick Accuracy</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-val" id="stat-combo" style="color: var(--jb-pink);">0x</div>
+                <div class="stat-card-label">Peak Combo</div>
+              </div>
+            </div>
+
+            <div class="archetype-box">
+              <div>
+                <div class="archetype-title" id="result-archetype">Lightning Flicker</div>
+                <div class="archetype-desc" id="result-summary">Pro-grade snap reflexes.</div>
+              </div>
+              <div style="text-align: right; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted);">
+                <div id="stat-discipline">Discipline: 100%</div>
+                <div id="stat-tps">0.00 targets/s</div>
+              </div>
+            </div>
+
+            <div class="result-actions">
+              <span class="autoreset-note" id="autoreset-label">Auto-reset for next fan in 30s</span>
+              <div style="display: flex; gap: 10px;">
+                <button type="button" class="btn-secondary" id="back-lobby-btn">Next Fan / Lobby</button>
+                <button type="button" class="btn-primary" id="play-again-btn">PLAY AGAIN ↻</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Booth Staff Drawer Overlay -->
+        <section class="overlay hidden" id="staff-overlay">
+          <div class="panel staff-panel">
+            <div class="kicker">⚙ BOOTH STAFF KIOSK CONTROLS</div>
+            <h2 style="font-size: 22px; margin-bottom: 14px;">Offline Event Operations</h2>
+
+            <div class="staff-row">
+              <div>
+                <strong>Auto-Reset Countdown</strong>
+                <div style="font-size: 11px; color: var(--text-muted);">Automatically returns to Attract Lobby between fans</div>
+              </div>
+              <select id="staff-autoreset-select" class="staff-select">
+                <option value="0">Off</option>
+                <option value="15">15 seconds</option>
+                <option value="30" selected>30 seconds</option>
+              </select>
+            </div>
+
+            <div class="staff-row">
+              <div>
+                <strong>Booth Stability Counter</strong>
+                <div style="font-size: 11px; color: var(--text-muted);" id="staff-stability-text">0 sessions completed · 100% offline storage</div>
+              </div>
+              <button type="button" class="btn-secondary" id="staff-export-csv-btn">Export CSV</button>
+            </div>
+
+            <div class="staff-row">
+              <div>
+                <strong>Daily Leaderboard Reset</strong>
+                <div style="font-size: 11px; color: var(--text-muted);">Clear scores at the start of a new event day</div>
+              </div>
+              <button type="button" class="btn-danger" id="staff-clear-board-btn">Reset Daily Board</button>
+            </div>
+
+            <div style="margin-top: 18px; display: flex; justify-content: flex-end;">
+              <button type="button" class="btn-primary" id="staff-close-btn">Done</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

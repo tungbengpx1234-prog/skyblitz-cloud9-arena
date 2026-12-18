@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SKYBLITZ · Live Booth Leaderboard (Monitor 2)</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="board-shell">
+      <header class="board-header">
+        <div class="brand-group">
+          <div class="brand-badge">SB</div>
+          <div>
+            <div class="brand-title" style="font-size: 22px;">SKYBLITZ · LIVE BOOTH LEADERBOARD</div>
+            <div class="brand-sub">CLOUD9 × JETBRAINS · MONITOR 2 OFFLINE DISPLAY (ZERO WI-FI REQUIRED)</div>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <a class="icon-btn" href="./index.html">🎮 Back to Kiosk</a>
+          <button class="icon-btn" id="board-export-btn" type="button">⬇ Export CSV</button>
+        </div>
+      </header>
+
+      <section class="live-banner" id="live-status-banner">
+        <div>
+          <span class="live-dot"></span>
+          <strong id="live-status-title">BOOTH READY · WAITING FOR NEXT CHALLENGER</strong>
+          <span style="margin-left: 10px; color: var(--text-muted); font-size: 13px;" id="live-status-sub">
+            Step up to Monitor 1 to play a 45-second SKYBLITZ run!
+          </span>
+        </div>
+        <div style="font-family: var(--font-mono); font-size: 20px; font-weight: 900; color: var(--c9-cyan);" id="live-status-score">
+          SYNC ACTIVE
+        </div>
+      </section>
+
+      <section class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Daily High Score</div>
+          <div class="kpi-val" id="kpi-high-score">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Fastest Reaction</div>
+          <div class="kpi-val" id="kpi-fastest-ms" style="color: var(--emerald);">-- ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Booth Runs</div>
+          <div class="kpi-val" id="kpi-total-runs" style="color: var(--gold);">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Offline Sync</div>
+          <div class="kpi-val" style="font-size: 18px; color: #a78bfa;">BroadcastChannel ✓</div>
+        </div>
+      </section>
+
+      <section class="board-columns">
+        <div class="board-card">
+          <h2>
+            <span>🎯 BOOTH BLITZ (45s) · TOP 10</span>
+            <span class="mode-tag">RANKED</span>
+          </h2>
+          <div id="blitz-table-container"></div>
+        </div>
+
+        <div class="board-card">
+          <h2>
+            <span>⚡ REACTION DUEL (10R) · TOP 10</span>
+            <span class="mode-tag">MS DRILL</span>
+          </h2>
+          <div id="reaction-table-container"></div>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="/src/leaderboard-main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.idea/workspace.xml
+.idea/usage.statistics.xml
+.idea/shelf/
