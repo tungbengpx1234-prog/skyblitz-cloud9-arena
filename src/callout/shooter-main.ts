@@ -40,6 +40,17 @@ const sync = new CalloutSyncChannel({
   connectionTimeoutMs: cfg.connectionTimeoutMs,
   onMessage: (msg) => {
     if (msg.type === "SHOOTER_STATE") {
+      // Defense in depth: a fresh Caller window starts in "waiting" with an empty matchId.
+      // While this Shooter is mid-match, such a startup snapshot cannot come from the Caller
+      // that owns the match, so it must not reset the Shooter to waiting.
+      if (
+        currentState &&
+        currentState.status === "playing" &&
+        msg.state.status === "waiting" &&
+        msg.state.matchId === ""
+      ) {
+        return;
+      }
       currentState = msg.state;
       renderState();
     }

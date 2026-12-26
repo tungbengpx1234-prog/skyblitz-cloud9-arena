@@ -111,9 +111,45 @@ const sync = new CalloutSyncChannel({
     engine.setPeerConnected(connected, now, reason);
     broadcastAndRender(now);
   },
+  onCallerOwnershipChange: (ownership) => {
+    if (ownership === "secondary") {
+      showSecondCallerNotice();
+      return;
+    }
+    if (ownership === "owner" && started) {
+      // Took over a room whose previous Caller left without releasing it (reload/crash).
+      broadcastAndRender(Date.now());
+    }
+  },
 });
 
+let started = false;
+let secondCallerBlocked = false;
+
+/** Second Caller window in the same room: show the notice and never send state. */
+function showSecondCallerNotice(): void {
+  secondCallerBlocked = true;
+  alertBanner.textContent = "This room already has a caller";
+  alertBanner.classList.add("visible");
+  stageEl.textContent = "This room already has a caller";
+  cueEl.textContent = "This room already has a caller";
+  connPill.textContent = "CALLER: NOT ACTIVE";
+  connPill.classList.remove("connected");
+  connPill.classList.add("disconnected");
+  for (const btn of [startBtn, resetBtn, applyConfigBtn, defaultConfigBtn, openShooterBtn]) {
+    btn.disabled = true;
+  }
+}
+
+function isActiveCaller(): boolean {
+  return !secondCallerBlocked && sync.getCallerOwnership() === "owner";
+}
+
 function broadcastAndRender(nowMs: number): void {
+  if (!isActiveCaller()) {
+    if (secondCallerBlocked || sync.getCallerOwnership() === "secondary") showSecondCallerNotice();
+    return;
+  }
   const callerState = engine.getCallerSnapshot(nowMs);
   const shooterState = engine.getShooterSnapshot(nowMs);
 
@@ -408,7 +444,12 @@ renderTurnLog(existing.length > 0 ? existing[existing.length - 1] : null);
 updateExportButtons();
 
 sync.start();
-broadcastAndRender(Date.now());
+started = true;
+if (sync.getCallerOwnership() === "secondary") {
+  showSecondCallerNotice();
+} else {
+  broadcastAndRender(Date.now());
+}
 
 // 20Hz authoritative tick loop for timer, Stage 2 shifts, Stage 3 spacing, timeouts, and auto-reset
 window.setInterval(() => {

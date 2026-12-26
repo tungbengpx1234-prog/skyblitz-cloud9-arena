@@ -189,15 +189,22 @@ export interface PairLeaderboardEntry {
 
 export type SyncRole = "caller" | "shooter";
 
-export type CalloutSyncMessage =
-  | { type: "HEARTBEAT"; room: string; role: SyncRole; sentAtMs: number }
-  | { type: "PEER_CLOSED"; room: string; role: SyncRole; sentAtMs: number }
-  | { type: "SHOOTER_STATE"; room: string; state: ShooterPublicState; sentAtMs: number }
-  | {
-      type: "SHOOTER_SHOT";
-      room: string;
-      matchId: string;
-      roundNumber: number;
-      lane: LaneId;
-      shooterPressedAtMs: number;
-    };
+/** msgId is stamped by the sender; receivers ignore a msgId they already processed. */
+interface SyncMessageMeta {
+  msgId?: string;
+}
+
+export type CalloutSyncMessage = SyncMessageMeta &
+  (
+    | { type: "HEARTBEAT"; room: string; role: SyncRole; sentAtMs: number }
+    | { type: "PEER_CLOSED"; room: string; role: SyncRole; sentAtMs: number }
+    | { type: "SHOOTER_STATE"; room: string; state: ShooterPublicState; sentAtMs: number }
+    | {
+        type: "SHOOTER_SHOT";
+        room: string;
+        matchId: string;
+        roundNumber: number;
+        lane: LaneId;
+        shooterPressedAtMs: number;
+      }
+  );
