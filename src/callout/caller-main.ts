@@ -12,12 +12,23 @@ import {
   loadSessionMatches,
   savePairResult,
 } from "./pair-leaderboard";
+import { renderShapeSlots, shapeName, shapeSvg } from "./shapes";
 import { CalloutSyncChannel } from "./sync";
-import { LANES, type CalloutMatchSummary, type LaneId } from "./types";
+import { CALLER_RELOAD_NOTICE, isPlaytestMode, startButtonLabel, wasPageReloaded } from "./ui-helpers";
+import { LANES, LANE_SHAPES, type CalloutMatchSummary, type LaneId } from "./types";
+
 
 const params = new URLSearchParams(window.location.search);
 const room = (params.get("room") ?? "skyblitz-callout").trim() || "skyblitz-callout";
 const initialConfig = parseCalloutConfigFromSearch(window.location.search);
+const playtestMode = isPlaytestMode(window.location.search);
+const callerReloaded = wasPageReloaded();
+
+// Config panel, call-to-shot panels and export controls only exist in playtest mode.
+for (const el of Array.from(document.querySelectorAll<HTMLElement>(".playtest-only"))) {
+  el.hidden = !playtestMode;
+}
+renderShapeSlots();
 
 const engine = new CalloutEngine({ config: initialConfig });
 
@@ -54,22 +65,26 @@ const clearSessionBtn = document.getElementById("clear-session-btn") as HTMLButt
 const turnLogContainer = document.getElementById("caller-turn-log-container") as HTMLDivElement;
 const leaderboardContainer = document.getElementById("pair-leaderboard-container") as HTMLDivElement;
 
-const laneCards: Record<LaneId, { card: HTMLDivElement; tag: HTMLSpanElement }> = {
+const laneCards: Record<LaneId, { card: HTMLDivElement; tag: HTMLSpanElement; slot: HTMLElement }> = {
   A: {
     card: document.getElementById("caller-lane-A") as HTMLDivElement,
     tag: document.getElementById("caller-tag-A") as HTMLSpanElement,
+    slot: document.querySelector("#caller-lane-A .shape-slot") as HTMLElement,
   },
   B: {
     card: document.getElementById("caller-lane-B") as HTMLDivElement,
     tag: document.getElementById("caller-tag-B") as HTMLSpanElement,
+    slot: document.querySelector("#caller-lane-B .shape-slot") as HTMLElement,
   },
   C: {
     card: document.getElementById("caller-lane-C") as HTMLDivElement,
     tag: document.getElementById("caller-tag-C") as HTMLSpanElement,
+    slot: document.querySelector("#caller-lane-C .shape-slot") as HTMLElement,
   },
   D: {
     card: document.getElementById("caller-lane-D") as HTMLDivElement,
     tag: document.getElementById("caller-tag-D") as HTMLSpanElement,
+    slot: document.querySelector("#caller-lane-D .shape-slot") as HTMLElement,
   },
 };
 
@@ -78,6 +93,8 @@ roomPill.textContent = `ROOM: ${room}`;
 let lastSavedMatchId: string | null = null;
 let lastCompletedSummary: CalloutMatchSummary | null = null;
 let lastPaintedCueKey = "";
+let callerLaneOrder = "";
+let reloadNoticePending = callerReloaded;
 
 function populateConfigInputs(): void {
   const c = engine.getConfig();
@@ -145,6 +162,20 @@ function isActiveCaller(): boolean {
   return !secondCallerBlocked && sync.getCallerOwnership() === "owner";
 }
 
+/** Keeps Caller blocks in the same position order (and shapes) as the Shooter screen. */
+function applyCallerLayout(order: readonly LaneId[]): void {
+  const key = order.join("");
+  if (key === callerLaneOrder) return;
+  callerLaneOrder = key;
+  const grid = document.getElementById("caller-lanes");
+  for (const lane of order) {
+    const { card, slot } = laneCards[lane];
+    slot.dataset.shapeLane = lane;
+    slot.innerHTML = `${shapeSvg(lane)}<span class="shape-word">${LANE_SHAPES[lane]}</span>`;
+    grid?.appendChild(card);
+  }
+}
+
 function broadcastAndRender(nowMs: number): void {
   if (!isActiveCaller()) {
     if (secondCallerBlocked || sync.getCallerOwnership() === "secondary") showSecondCallerNotice();
@@ -177,13 +208,22 @@ function broadcastAndRender(nowMs: number): void {
   connPill.classList.toggle("connected", callerState.peerConnected);
   connPill.classList.toggle("disconnected", !callerState.peerConnected);
   startBtn.disabled = !callerState.peerConnected || callerState.status === "playing";
+  document
+    .getElementById("caller-role-sentence")
+    ?.classList.toggle("hero", callerState.status === "waiting");
+  startBtn.textContent = startButtonLabel(Math.round(callerState.matchDurationMs / 1000));
+  applyCallerLayout(callerState.lanes.map((l) => l.lane));
 
   if (!callerState.peerConnected || callerState.status === "disconnected") {
     alertBanner.textContent =
       callerState.disconnectReason ||
       "Shooter screen is not connected. Open Shooter screen in a second window to play.";
     alertBanner.classList.add("visible");
+  } else if (reloadNoticePending && callerState.status === "waiting") {
+    alertBanner.textContent = CALLER_RELOAD_NOTICE;
+    alertBanner.classList.add("visible");
   } else {
+    if (callerState.status !== "waiting") reloadNoticePending = false;
     alertBanner.classList.remove("visible");
   }
 
@@ -197,12 +237,14 @@ function broadcastAndRender(nowMs: number): void {
 
   if (callerState.status === "waiting") {
     stageEl.textContent = callerState.peerConnected
-      ? "READY · CLICK START 60S MATCH"
+      ? `READY · CLICK ${startButtonLabel(Math.round(callerState.matchDurationMs / 1000)).toUpperCase()}`
       : "CONNECT SHOOTER SCREEN TO BEGIN";
   } else if (callerState.status === "disconnected") {
     stageEl.textContent = "PAUSED — CONNECTION LOST";
   } else if (callerState.status === "finished") {
-    stageEl.textContent = "MATCH FINISHED — CHECK LATENCY & LEADERBOARD";
+    stageEl.textContent = playtestMode
+      ? "MATCH FINISHED — CHECK CALL-TO-SHOT TIME & LEADERBOARD"
+      : "MATCH FINISHED";
   } else {
     stageEl.textContent = `${callerState.stageTitle} · ROUND #${callerState.roundNumber}`;
   }
@@ -212,19 +254,19 @@ function broadcastAndRender(nowMs: number): void {
   if (callerState.status === "playing" && callerState.roundActive && callerState.currentTargetLane) {
     if (callerState.stage === 2 && callerState.shiftedCount > 0 && callerState.previousLane) {
       cueEl.classList.add("warn");
-      cueEl.textContent = `SHIFT! ${callerState.previousLane} → CALL ${callerState.currentTargetLane}`;
+      cueEl.textContent = `SHIFT! ${shapeName(callerState.previousLane)} → CALL ${shapeName(callerState.currentTargetLane)}`;
     } else if (callerState.stage === 3) {
       cueEl.classList.add("hit");
       const secondPart = callerState.secondTargetVisible && callerState.secondTargetLane
-        ? ` THEN ${callerState.secondTargetLane}`
+        ? ` THEN ${shapeName(callerState.secondTargetLane)}`
         : " (WAIT #2...)";
       cueEl.textContent =
         callerState.lanes.some((l) => l.isCleared)
-          ? `NOW CALL #2: ${callerState.currentTargetLane}`
-          : `CALL #1: ${callerState.currentTargetLane}${secondPart}`;
+          ? `NOW CALL #2: ${shapeName(callerState.currentTargetLane)}`
+          : `CALL #1: ${shapeName(callerState.currentTargetLane)}${secondPart}`;
     } else {
       cueEl.classList.add("hit");
-      cueEl.textContent = `CALL: ${callerState.currentTargetLane}`;
+      cueEl.textContent = `CALL: ${shapeName(callerState.currentTargetLane)}`;
     }
   } else if (callerState.lastFeedback === "WRONG") {
     cueEl.classList.add("wrong");
@@ -268,7 +310,7 @@ function broadcastAndRender(nowMs: number): void {
 function renderTurnLog(summary: CalloutMatchSummary | null): void {
   if (!summary || summary.turns.length === 0) {
     turnLogContainer.innerHTML =
-      '<div style="color: var(--muted); font-size: 13px;">Play a match to inspect per-turn Caller → Shooter latency (ms).</div>';
+      '<div style="color: var(--muted); font-size: 13px;">Play a match to inspect per-turn Caller → Shooter call-to-shot time (ms).</div>';
     return;
   }
 
@@ -278,8 +320,8 @@ function renderTurnLog(summary: CalloutMatchSummary | null): void {
       <tr>
         <td>#${t.roundNumber}</td>
         <td>S${t.stage} (${t.stepIndex})</td>
-        <td>${t.expectedLane}</td>
-        <td>${t.shotLane ?? "--"}</td>
+        <td>${shapeName(t.expectedLane)}</td>
+        <td>${t.shotLane ? shapeName(t.shotLane) : "--"}</td>
         <td>${t.outcome.toUpperCase()}</td>
         <td>${fmtMs(t.latencyMs)}</td>
       </tr>`
@@ -294,7 +336,7 @@ function renderTurnLog(summary: CalloutMatchSummary | null): void {
     </div>
     <table class="data-table">
       <thead>
-        <tr><th>Rnd</th><th>Stg</th><th>Real</th><th>Shot</th><th>Result</th><th>Latency</th></tr>
+        <tr><th>Rnd</th><th>Stg</th><th>Real</th><th>Shot</th><th>Result</th><th>Call-to-shot</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>
@@ -325,7 +367,7 @@ function renderPairLeaderboard(): void {
   leaderboardContainer.innerHTML = `
     <table class="data-table">
       <thead>
-        <tr><th>#</th><th>Pair</th><th>Score</th><th>Med/P90</th><th>Wrong%</th><th>Streak</th></tr>
+        <tr><th>#</th><th>Pair</th><th>Score</th><th>Call-to-shot Med/P90</th><th>Wrong%</th><th>Streak</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>
@@ -358,6 +400,7 @@ openShooterBtn.addEventListener("click", () => {
 
 startBtn.addEventListener("click", () => {
   const now = Date.now();
+  reloadNoticePending = false;
   engine.startMatch(now, pairNameInput.value);
   broadcastAndRender(now);
 });
@@ -377,7 +420,7 @@ applyConfigBtn.addEventListener("click", () => {
   });
   populateConfigInputs();
   const qs = serializeCalloutConfigToQuery(updated, room);
-  window.history.replaceState(null, "", `?${qs}`);
+  window.history.replaceState(null, "", `?${qs}${playtestMode ? "&playtest=1" : ""}`);
   configStatusEl.textContent = `Applied! Cadence=${updated.laneChangeCadenceMs}ms, Spacing=${updated.targetSpacingMs}ms`;
   broadcastAndRender(Date.now());
 });

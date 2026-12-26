@@ -2,6 +2,19 @@ export type LaneId = "A" | "B" | "C" | "D";
 
 export const LANES: readonly LaneId[] = ["A", "B", "C", "D"] as const;
 
+/** Visible shape names shown on both screens (internal lane ids A–D stay unchanged). */
+export type ShapeName = "MOON" | "BOLT" | "FISH" | "KEY";
+
+/** Default (Stage 1 & 2) mapping of lane id -> shape, identical on Caller and Shooter. */
+export const LANE_SHAPES: Readonly<Record<LaneId, ShapeName>> = {
+  A: "MOON",
+  B: "BOLT",
+  C: "FISH",
+  D: "KEY",
+} as const;
+
+export const SHAPE_NAMES: readonly ShapeName[] = ["MOON", "BOLT", "FISH", "KEY"] as const;
+
 export type CalloutStage = 1 | 2 | 3;
 
 export type CalloutStatus = "waiting" | "playing" | "disconnected" | "finished";
@@ -82,6 +95,8 @@ export type ShooterLaneVisualState = "idle" | "hit" | "wrong";
 
 export interface ShooterPublicLane {
   lane: LaneId;
+  /** Shape drawn at this position this round (swapped between rounds in Stage 3). */
+  shape: ShapeName;
   active: boolean;
   visualState: ShooterLaneVisualState;
 }
@@ -133,6 +148,8 @@ export interface ShooterPublicSummary {
 
 export interface CallerLaneView {
   lane: LaneId;
+  /** Same shape the Shooter sees at this position. */
+  shape: ShapeName;
   /** null if decoy, 1 if active/first target, 2 if second target in Stage 3. */
   orderBadge: 1 | 2 | null;
   /** true when this lane is the CURRENT lane Shooter must hit right now. */

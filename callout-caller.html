@@ -11,8 +11,8 @@
       <header class="top-bar">
         <div>
           <div class="role-title">SKYBLITZ: CALLOUT — SCREEN 2 (CALLER)</div>
-          <div class="role-sub">
-            You see the real target(s). Hands off the mouse during play — CALL OUT LOUD to your Shooter!
+          <div class="role-sub caller-role-sentence" id="caller-role-sentence">
+            You are the CALLER: you see the real shape. Hands off the mouse — call the SHAPE NAME (MOON, BOLT, FISH or KEY) out loud to your Shooter!
           </div>
         </div>
         <div class="pill-row">
@@ -20,7 +20,7 @@
           <span class="pill disconnected" id="caller-conn-pill">SHOOTER: DISCONNECTED</span>
           <a class="btn" href="./index.html">1P Mode</a>
           <button type="button" class="btn" id="open-shooter-btn">Open Shooter Window</button>
-          <button type="button" class="btn btn-primary" id="start-match-btn" disabled>Start 60s Match</button>
+          <button type="button" class="btn btn-primary" id="start-match-btn" disabled>Start Match</button>
           <button type="button" class="btn" id="reset-match-btn">Reset</button>
         </div>
       </header>
@@ -37,7 +37,7 @@
           <div class="hud-val" id="caller-score">0</div>
         </div>
         <div class="hud-box">
-          <div class="hud-label">Last Latency</div>
+          <div class="hud-label">Last call-to-shot time</div>
           <div class="hud-val" id="caller-last-ms">--</div>
         </div>
         <div class="hud-box">
@@ -61,29 +61,29 @@
 
       <section class="lanes-grid" id="caller-lanes">
         <div class="lane-block caller-decoy" id="caller-lane-A">
-          <span class="lane-letter">A</span>
+          <span class="shape-slot" data-shape-lane="A"></span>
           <span class="lane-tag" id="caller-tag-A">DECOY</span>
         </div>
         <div class="lane-block caller-decoy" id="caller-lane-B">
-          <span class="lane-letter">B</span>
+          <span class="shape-slot" data-shape-lane="B"></span>
           <span class="lane-tag" id="caller-tag-B">DECOY</span>
         </div>
         <div class="lane-block caller-decoy" id="caller-lane-C">
-          <span class="lane-letter">C</span>
+          <span class="shape-slot" data-shape-lane="C"></span>
           <span class="lane-tag" id="caller-tag-C">DECOY</span>
         </div>
         <div class="lane-block caller-decoy" id="caller-lane-D">
-          <span class="lane-letter">D</span>
+          <span class="shape-slot" data-shape-lane="D"></span>
           <span class="lane-tag" id="caller-tag-D">DECOY</span>
         </div>
       </section>
 
-      <section class="panel-card">
+      <section class="panel-card playtest-only" id="caller-config-panel" hidden>
         <h2>Live Playtest Configuration (No Code Changes Needed)</h2>
         <div class="config-grid">
           <div class="field">
             <label for="cfg-pair-name">Pair Name</label>
-            <input id="cfg-pair-name" type="text" value="DUO #1" maxlength="32" />
+            <input id="cfg-pair-name" type="text" value="DUO #1" maxlength="32" placeholder="Team nickname" title="Team nickname (never exported)" />
           </div>
           <div class="field">
             <label for="cfg-cadence">Lane-Change Cadence (ms, Stage 2)</label>
@@ -114,9 +114,9 @@
         </div>
       </section>
 
-      <section class="two-col">
+      <section class="two-col playtest-only" id="caller-telemetry-panel" hidden>
         <div class="panel-card">
-          <h2>Latency Log &amp; JSON Export (Caller → Shooter)</h2>
+          <h2>Call-to-shot time Log &amp; JSON Export (Caller → Shooter)</h2>
           <div class="controls-row" style="margin-top: 0; margin-bottom: 12px;">
             <button type="button" class="btn btn-primary" id="export-match-btn" disabled>Export Last Match JSON</button>
             <button type="button" class="btn" id="export-session-btn" disabled>Export Session JSON (0)</button>

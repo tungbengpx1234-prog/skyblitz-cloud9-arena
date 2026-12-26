@@ -1,5 +1,6 @@
 import { parseCalloutConfigFromSearch } from "./config";
 import { CalloutSyncChannel } from "./sync";
+import { renderShapeSlots, shapeName } from "./shapes";
 import { LANES, type LaneId, type ShooterPublicState } from "./types";
 
 const params = new URLSearchParams(window.location.search);
@@ -27,6 +28,10 @@ const laneButtons: Record<LaneId, HTMLButtonElement> = {
 };
 
 roomPill.textContent = `ROOM: ${room}`;
+renderShapeSlots();
+
+/** Lane id currently drawn at each screen position (index 0 = key 1). Stage 3 swaps these. */
+let positionLanes: LaneId[] = [...LANES];
 openCallerLink.href = `./callout-caller.html${window.location.search}`;
 
 let currentState: ShooterPublicState | null = null;
@@ -52,6 +57,7 @@ const sync = new CalloutSyncChannel({
         return;
       }
       currentState = msg.state;
+      applyShapeLayout(msg.state.lanes.map((l) => l.lane));
       renderState();
     }
   },
@@ -96,6 +102,25 @@ function triggerShiftFlash(): void {
   }, 240);
 }
 
+/** Moves each shape (drawing + word) to the position given by the Caller snapshot. */
+function applyShapeLayout(order: readonly LaneId[]): void {
+  if (order.length !== LANES.length || order.join("") === positionLanes.join("")) return;
+  positionLanes = [...order];
+  for (const lane of LANES) {
+    const slot = laneButtons[lane].querySelector<HTMLElement>(".shape-slot");
+    if (slot) slot.dataset.shapeLane = lane;
+  }
+  for (let i = 0; i < positionLanes.length; i++) {
+    const lane = positionLanes[i];
+    const btn = laneButtons[lane];
+    btn.dataset.lane = lane;
+    btn.setAttribute("aria-label", `${shapeName(lane)} (key ${i + 1})`);
+    const grid = btn.parentElement;
+    if (grid) grid.appendChild(btn);
+  }
+  renderShapeSlots();
+}
+
 function renderState(): void {
   if (!currentState) {
     for (const lane of LANES) {
@@ -128,7 +153,7 @@ function renderState(): void {
     feedbackEl.textContent = st.lastFeedback === "STEP_1_OK" ? "TARGET #1 HIT! NEXT!" : "HIT!";
   } else if (st.lastFeedback === "WRONG") {
     feedbackEl.classList.add("wrong");
-    feedbackEl.textContent = "WRONG LANE (-150, STREAK RESET)";
+    feedbackEl.textContent = "WRONG SHAPE (-150, STREAK RESET)";
   } else if (st.lastFeedback === "TIMEOUT") {
     feedbackEl.classList.add("warn");
     feedbackEl.textContent = "ROUND TIMEOUT";
@@ -172,8 +197,8 @@ function renderState(): void {
     summaryGrid.innerHTML = `
       <div class="hud-box"><div class="hud-label">Pair</div><div class="hud-val" style="font-size:20px">${escapeHtml(s.pairName)}</div></div>
       <div class="hud-box"><div class="hud-label">Final Score</div><div class="hud-val">${s.score}</div></div>
-      <div class="hud-box"><div class="hud-label">Median Latency</div><div class="hud-val">${fmtMs(s.medianLatencyMs)}</div></div>
-      <div class="hud-box"><div class="hud-label">P90 Latency</div><div class="hud-val">${fmtMs(s.p90LatencyMs)}</div></div>
+      <div class="hud-box"><div class="hud-label">Median call-to-shot time</div><div class="hud-val">${fmtMs(s.medianLatencyMs)}</div></div>
+      <div class="hud-box"><div class="hud-label">P90 call-to-shot time</div><div class="hud-val">${fmtMs(s.p90LatencyMs)}</div></div>
       <div class="hud-box"><div class="hud-label">Wrong Shot Rate</div><div class="hud-val">${s.wrongShotRatePct.toFixed(1)}%</div></div>
       <div class="hud-box"><div class="hud-label">Longest Streak</div><div class="hud-val">${s.longestStreak}</div></div>
       <div class="hud-box"><div class="hud-label">Auto-Reset</div><div class="hud-val">${s.autoResetRemainingSec !== null ? s.autoResetRemainingSec + "s" : "Manual"}</div></div>
@@ -203,11 +228,9 @@ for (const lane of LANES) {
 
 window.addEventListener("keydown", (ev) => {
   if (ev.repeat) return;
-  const key = ev.key.toUpperCase();
-  if (key === "A" || key === "1") sendShot("A");
-  else if (key === "B" || key === "2") sendShot("B");
-  else if (key === "C" || key === "3") sendShot("C");
-  else if (key === "D" || key === "4") sendShot("D");
+  // Keys select by screen position (1 = leftmost), whatever shape sits there.
+  const idx = ["1", "2", "3", "4"].indexOf(ev.key);
+  if (idx >= 0 && positionLanes[idx]) sendShot(positionLanes[idx]);
 });
 
 function fmtMs(val: number | null): string {

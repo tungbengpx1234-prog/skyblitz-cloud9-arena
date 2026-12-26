@@ -58,12 +58,34 @@ export function computeTurnLatencyStats(
   return computeLatencyStats(samples);
 }
 
+/** Match summary as exported: player/pair names are removed for privacy. */
+export type ExportedMatchSummary = Omit<CalloutMatchSummary, "pairName">;
+
+const NAME_KEY_PATTERN = /name/i;
+
+/** Deep-copies a summary without pairName or any other *name* field. */
+export function stripNamesForExport(summary: CalloutMatchSummary): ExportedMatchSummary {
+  const strip = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(strip);
+    if (value && typeof value === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (NAME_KEY_PATTERN.test(k)) continue;
+        out[k] = strip(v);
+      }
+      return out;
+    }
+    return value;
+  };
+  return strip(summary) as ExportedMatchSummary;
+}
+
 export interface SessionExportPayload {
   schemaVersion: "skyblitz-callout-latency-v1";
   exportedAt: string;
   matchCount: number;
   aggregateHitLatency: LatencyStats;
-  matches: CalloutMatchSummary[];
+  matches: ExportedMatchSummary[];
 }
 
 export function buildMatchExportPayload(summary: CalloutMatchSummary): string {
@@ -73,7 +95,7 @@ export function buildMatchExportPayload(summary: CalloutMatchSummary): string {
       exportedAt: new Date().toISOString(),
       matchCount: 1,
       aggregateHitLatency: summary.latencyAllHits,
-      matches: [summary],
+      matches: [stripNamesForExport(summary)],
     } satisfies SessionExportPayload,
     null,
     2
@@ -95,7 +117,7 @@ export function buildSessionExportPayload(matches: readonly CalloutMatchSummary[
       exportedAt: new Date().toISOString(),
       matchCount: matches.length,
       aggregateHitLatency: computeLatencyStats(allHitSamples),
-      matches: [...matches],
+      matches: matches.map(stripNamesForExport),
     } satisfies SessionExportPayload,
     null,
     2

@@ -412,3 +412,36 @@ button.lane-block:active:not(:disabled) {
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   gap: 16px;
 }
+
+/* Hand-drawn shape lanes (drawing + word, never colour alone) */
+.shape-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.shape-svg {
+  width: 110px;
+  height: 110px;
+}
+
+.shape-word {
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  font-family: var(--font-mono);
+}
+
+/* Caller role sentence is the largest text before the match starts */
+.caller-role-sentence.hero {
+  font-size: 34px;
+  line-height: 1.25;
+  font-weight: 900;
+  color: var(--text);
+  max-width: 900px;
+}
+
+.playtest-only[hidden] {
+  display: none !important;
+}

@@ -2,6 +2,7 @@ import { DEFAULT_CALLOUT_CONFIG, normalizeCalloutConfig } from "./config";
 import { computeTurnLatencyStats } from "./latency";
 import {
   LANES,
+  LANE_SHAPES,
   type CallerLaneView,
   type CallerState,
   type CalloutConfig,
@@ -89,6 +90,12 @@ export class CalloutEngine {
     D: "idle",
   };
   private lastFeedback: ShooterPublicState["lastFeedback"] = "NONE";
+
+  /**
+   * Stage 3 shape swap: lane id shown at each screen position (index = position 1..4).
+   * Identity in Stages 1 & 2; reshuffled every Stage 3 round so the Caller must call the shape.
+   */
+  private positionLanes: LaneId[] = [...LANES];
 
   // Match telemetry
   private score = 0;
@@ -264,7 +271,7 @@ export class CalloutEngine {
     // Stage 2: periodic mid-round lane shift based on laneChangeCadenceMs
     if (this.roundStage === 2 && this.nextShiftAtMs !== null && nowMs >= this.nextShiftAtMs) {
       const current = this.targetSequence[0];
-      const nextLane = this.pickRandomLane(current);
+      const nextLane = this.pickRandomTargetLane(current);
       this.previousLane = current;
       this.targetSequence[0] = nextLane;
       this.shiftedCount += 1;
@@ -461,8 +468,9 @@ export class CalloutEngine {
     const totalShots = this.hits + this.wrongShots;
     const wrongShotRatePct = totalShots > 0 ? Math.round((this.wrongShots / totalShots) * 1000) / 10 : 0;
     const stage = this.roundActive ? this.roundStage : this.getStageForTime(nowMs);
-    const lanes: ShooterPublicLane[] = LANES.map((lane) => ({
+    const lanes: ShooterPublicLane[] = this.positionLanes.map((lane) => ({
       lane,
+      shape: LANE_SHAPES[lane],
       active: this.roundActive && this.status === "playing",
       visualState: this.laneVisuals[lane],
     }));
@@ -532,7 +540,7 @@ export class CalloutEngine {
         ? this.targetSequence[this.completedSteps] ?? null
         : null;
 
-    const lanes: CallerLaneView[] = LANES.map((lane) => {
+    const lanes: CallerLaneView[] = this.positionLanes.map((lane) => {
       let orderBadge: 1 | 2 | null = null;
       let isCurrentTarget = false;
       let isUpcomingTarget = false;
@@ -556,6 +564,7 @@ export class CalloutEngine {
 
       return {
         lane,
+        shape: LANE_SHAPES[lane],
         orderBadge,
         isCurrentTarget,
         isUpcomingTarget,
@@ -606,10 +615,11 @@ export class CalloutEngine {
     this.shiftedCount = 0;
     this.activeAnswerShownAtMs = nowMs;
     this.resetLaneVisuals();
+    this.positionLanes = this.roundStage === 3 ? this.shuffledLanes() : [...LANES];
 
-    const firstLane = this.pickRandomLane();
+    const firstLane = this.pickRandomTargetLane();
     if (this.roundStage === 3) {
-      const secondLane = this.pickRandomLane(firstLane);
+      const secondLane = this.pickRandomTargetLane(firstLane);
       this.targetSequence = [firstLane, secondLane];
       this.nextShiftAtMs = null;
       this.secondTargetUnlockAtMs = nowMs + this.config.targetSpacingMs;
@@ -663,12 +673,29 @@ export class CalloutEngine {
     };
   }
 
-  private pickRandomLane(exclude?: LaneId): LaneId {
+  private pickRandomTargetLane(exclude?: LaneId): LaneId {
     const pool = exclude ? LANES.filter((l) => l !== exclude) : LANES;
     const raw = this.rng();
     const clamped = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999999, raw)) : 0;
     const idx = Math.floor(clamped * pool.length);
     return pool[idx];
+  }
+
+  /** Fisher-Yates shuffle that is guaranteed to differ from the previous round's order. */
+  private shuffledLanes(): LaneId[] {
+    const prev = this.positionLanes.join("");
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const arr = [...LANES];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const raw = this.rng();
+        const r = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999999, raw)) : 0;
+        const j = Math.floor(r * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      if (arr.join("") !== prev) return arr;
+    }
+    // rng stuck on a repeat: rotate by one as a deterministic fallback
+    return [...this.positionLanes.slice(1), this.positionLanes[0]];
   }
 
   private resetLaneVisuals(): void {
