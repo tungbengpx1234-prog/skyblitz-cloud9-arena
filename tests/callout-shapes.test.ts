@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CalloutEngine } from "../src/callout/engine";
 import { buildMatchExportPayload, buildSessionExportPayload } from "../src/callout/latency";
@@ -108,4 +109,33 @@ describe("CALLOUT shapes, playtest gating, duration label, export privacy, reloa
   it("uses the exact reload notice", () => {
     expect(CALLER_RELOAD_NOTICE).toBe("Match stopped. Press Start to play again.");
   });
+});
+
+describe("P2 fixes: lane tags follow positions, Caller telemetry is playtest-gated", () => {
+    const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+      const bodyOf = (html: string) => html.replace(/[\s\S]*<body>|<\/body>[\s\S]*/g, "");
+
+  it("relabels each .lane-tag to KEY n for its new position in applyShapeLayout", () => {
+    const src = read("../src/callout/shooter-main.ts");
+    const fn = src.slice(src.indexOf("function applyShapeLayout"));
+    const body = fn.slice(0, fn.indexOf("\n}\n"));
+    expect(body).toMatch(/querySelector<HTMLElement>\("\.lane-tag"\)/);
+    expect(body).toMatch(/tag\.textContent = `KEY \$\{i \+ 1\}`/);
+    expect(body).toMatch(/\(key \$\{i \+ 1\}\)/);
+  });
+
+        it("hides the two Caller telemetry HUD boxes unless ?playtest=1", () => {
+          const html = read("../callout-caller.html");
+          for (const search of ["", "?playtest=1"]) {
+            document.body.innerHTML = bodyOf(html);
+            const playtest = isPlaytestMode(search);
+            for (const el of Array.from(document.querySelectorAll<HTMLElement>(".playtest-only"))) el.hidden = !playtest;
+            for (const id of ["caller-last-ms", "caller-med-p90"]) {
+              const box = document.getElementById(id)!.closest<HTMLElement>(".hud-box")!;
+              expect(box.classList.contains("playtest-only")).toBe(true);
+              expect(box.hidden).toBe(!playtest);
+            }
+            expect(document.getElementById("caller-time")!.closest<HTMLElement>(".hud-box")!.hidden).toBe(false);
+          }
+        });
 });

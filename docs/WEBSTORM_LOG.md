@@ -10,3 +10,14 @@ All times are local Asia/Saigon (UTC+7), 2026-12-27. Branch `feat/callout-protot
 | 05:08 | Run Configuration "Vitest Unit Tests" | 8 files, 41/41 tests passed, exit code 0. |
 | 05:11 | Git tool window → Commit (IDE Git UI, Ctrl+Enter) | Commit `720dd675e67aba33041356e369028502424f8415` on `feat/callout-prototype`: 11 files, `.idea/*` left uncommitted. |
 | 05:12 | Git tool window → Commit | Follow-up commit adding this log file. |
+
+## P2 CALLOUT fixes (lane tags + Caller telemetry gating)
+
+Base commit `4e7af09`. All edits below were typed by hand in the WebStorm editor (no scripts wrote these files).
+
+| Local time | IDE feature | Used for |
+|---|---|---|
+| 05:42 | Editor | `src/callout/shooter-main.ts` `applyShapeLayout`: set `.lane-tag` text to `KEY ${i + 1}` per position. |
+| 05:43 | Editor | `callout-caller.html`: `playtest-only` + `hidden` on the Last call-to-shot and Median / P90 HUD boxes. |
+| 05:44–05:46 | Editor | `tests/callout-shapes.test.ts`: P2 regression describe (source check of tag relabel + DOM check of playtest gating). |
+| 05:46 | Run Configuration "Vitest Unit Tests" | 8 files, 43/43 tests passed, exit code 0 (started 22:46:16 UTC). |

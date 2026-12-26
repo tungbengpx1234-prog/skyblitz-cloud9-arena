@@ -115,6 +115,9 @@ function applyShapeLayout(order: readonly LaneId[]): void {
     const btn = laneButtons[lane];
     btn.dataset.lane = lane;
     btn.setAttribute("aria-label", `${shapeName(lane)} (key ${i + 1})`);
+    // The tag travels with the button, so relabel it to match its new key position.
+    const tag = btn.querySelector<HTMLElement>(".lane-tag");
+    if (tag) tag.textContent = `KEY ${i + 1}`;
     const grid = btn.parentElement;
     if (grid) grid.appendChild(btn);
   }
