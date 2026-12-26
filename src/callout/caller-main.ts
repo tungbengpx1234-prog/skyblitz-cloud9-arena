@@ -1,0 +1,421 @@
+import {
+  DEFAULT_CALLOUT_CONFIG,
+  parseCalloutConfigFromSearch,
+  serializeCalloutConfigToQuery,
+} from "./config";
+import { CalloutEngine } from "./engine";
+import { buildMatchExportPayload, buildSessionExportPayload } from "./latency";
+import {
+  appendSessionMatch,
+  clearSessionMatches,
+  loadPairLeaderboard,
+  loadSessionMatches,
+  savePairResult,
+} from "./pair-leaderboard";
+import { CalloutSyncChannel } from "./sync";
+import { LANES, type CalloutMatchSummary, type LaneId } from "./types";
+
+const params = new URLSearchParams(window.location.search);
+const room = (params.get("room") ?? "skyblitz-callout").trim() || "skyblitz-callout";
+const initialConfig = parseCalloutConfigFromSearch(window.location.search);
+
+const engine = new CalloutEngine({ config: initialConfig });
+
+const roomPill = document.getElementById("caller-room-pill") as HTMLSpanElement;
+const connPill = document.getElementById("caller-conn-pill") as HTMLSpanElement;
+const openShooterBtn = document.getElementById("open-shooter-btn") as HTMLButtonElement;
+const startBtn = document.getElementById("start-match-btn") as HTMLButtonElement;
+const resetBtn = document.getElementById("reset-match-btn") as HTMLButtonElement;
+const alertBanner = document.getElementById("caller-alert") as HTMLDivElement;
+
+const timeEl = document.getElementById("caller-time") as HTMLDivElement;
+const scoreEl = document.getElementById("caller-score") as HTMLDivElement;
+const lastMsEl = document.getElementById("caller-last-ms") as HTMLDivElement;
+const medP90El = document.getElementById("caller-med-p90") as HTMLDivElement;
+const wrongRateEl = document.getElementById("caller-wrong-rate") as HTMLDivElement;
+const streakEl = document.getElementById("caller-streak") as HTMLDivElement;
+const stageEl = document.getElementById("caller-stage") as HTMLDivElement;
+const cueEl = document.getElementById("caller-callout-cue") as HTMLDivElement;
+
+const pairNameInput = document.getElementById("cfg-pair-name") as HTMLInputElement;
+const cadenceInput = document.getElementById("cfg-cadence") as HTMLInputElement;
+const spacingInput = document.getElementById("cfg-spacing") as HTMLInputElement;
+const timeoutInput = document.getElementById("cfg-timeout") as HTMLInputElement;
+const durationInput = document.getElementById("cfg-duration") as HTMLInputElement;
+const autoResetInput = document.getElementById("cfg-autoreset") as HTMLInputElement;
+const applyConfigBtn = document.getElementById("apply-config-btn") as HTMLButtonElement;
+const defaultConfigBtn = document.getElementById("default-config-btn") as HTMLButtonElement;
+const copyUrlBtn = document.getElementById("copy-url-btn") as HTMLButtonElement;
+const configStatusEl = document.getElementById("config-status") as HTMLSpanElement;
+
+const exportMatchBtn = document.getElementById("export-match-btn") as HTMLButtonElement;
+const exportSessionBtn = document.getElementById("export-session-btn") as HTMLButtonElement;
+const clearSessionBtn = document.getElementById("clear-session-btn") as HTMLButtonElement;
+const turnLogContainer = document.getElementById("caller-turn-log-container") as HTMLDivElement;
+const leaderboardContainer = document.getElementById("pair-leaderboard-container") as HTMLDivElement;
+
+const laneCards: Record<LaneId, { card: HTMLDivElement; tag: HTMLSpanElement }> = {
+  A: {
+    card: document.getElementById("caller-lane-A") as HTMLDivElement,
+    tag: document.getElementById("caller-tag-A") as HTMLSpanElement,
+  },
+  B: {
+    card: document.getElementById("caller-lane-B") as HTMLDivElement,
+    tag: document.getElementById("caller-tag-B") as HTMLSpanElement,
+  },
+  C: {
+    card: document.getElementById("caller-lane-C") as HTMLDivElement,
+    tag: document.getElementById("caller-tag-C") as HTMLSpanElement,
+  },
+  D: {
+    card: document.getElementById("caller-lane-D") as HTMLDivElement,
+    tag: document.getElementById("caller-tag-D") as HTMLSpanElement,
+  },
+};
+
+roomPill.textContent = `ROOM: ${room}`;
+
+let lastSavedMatchId: string | null = null;
+let lastCompletedSummary: CalloutMatchSummary | null = null;
+let lastPaintedCueKey = "";
+
+function populateConfigInputs(): void {
+  const c = engine.getConfig();
+  cadenceInput.value = String(c.laneChangeCadenceMs);
+  spacingInput.value = String(c.targetSpacingMs);
+  timeoutInput.value = String(c.roundTimeoutMs);
+  durationInput.value = String(c.matchDurationSec);
+  autoResetInput.value = String(c.autoResetSec);
+}
+
+const sync = new CalloutSyncChannel({
+  room,
+  role: "caller",
+  heartbeatIntervalMs: initialConfig.heartbeatIntervalMs,
+  connectionTimeoutMs: initialConfig.connectionTimeoutMs,
+  onMessage: (msg) => {
+    if (msg.type === "SHOOTER_SHOT") {
+      const receivedAt = Date.now();
+      engine.handleShooterShot(
+        msg.lane,
+        msg.shooterPressedAtMs,
+        receivedAt,
+        msg.matchId,
+        msg.roundNumber
+      );
+      broadcastAndRender(receivedAt);
+    }
+  },
+  onPeerStatusChange: (connected, reason) => {
+    const now = Date.now();
+    engine.setPeerConnected(connected, now, reason);
+    broadcastAndRender(now);
+  },
+});
+
+function broadcastAndRender(nowMs: number): void {
+  const callerState = engine.getCallerSnapshot(nowMs);
+  const shooterState = engine.getShooterSnapshot(nowMs);
+
+  // Send strictly public Shooter state (zero secret answers)
+  sync.send({
+    type: "SHOOTER_STATE",
+    room,
+    state: shooterState,
+    sentAtMs: nowMs,
+  });
+
+  // Persist completed match once
+  if (callerState.status === "finished" && callerState.summary && callerState.summary.matchId !== lastSavedMatchId) {
+    lastSavedMatchId = callerState.summary.matchId;
+    lastCompletedSummary = callerState.summary;
+    savePairResult(callerState.summary);
+    appendSessionMatch(callerState.summary);
+    renderPairLeaderboard();
+    renderTurnLog(callerState.summary);
+    updateExportButtons();
+  }
+
+  // Connection pill & alert
+  connPill.textContent = callerState.peerConnected ? "SHOOTER: CONNECTED" : "SHOOTER: DISCONNECTED";
+  connPill.classList.toggle("connected", callerState.peerConnected);
+  connPill.classList.toggle("disconnected", !callerState.peerConnected);
+  startBtn.disabled = !callerState.peerConnected || callerState.status === "playing";
+
+  if (!callerState.peerConnected || callerState.status === "disconnected") {
+    alertBanner.textContent =
+      callerState.disconnectReason ||
+      "Shooter screen is not connected. Open Shooter screen in a second window to play.";
+    alertBanner.classList.add("visible");
+  } else {
+    alertBanner.classList.remove("visible");
+  }
+
+  // HUD
+  timeEl.textContent = `${(callerState.timeLeftMs / 1000).toFixed(1)}s`;
+  scoreEl.textContent = String(callerState.score);
+  lastMsEl.textContent = fmtMs(callerState.lastLatencyMs);
+  medP90El.textContent = `${fmtMs(callerState.liveLatencyStats.medianMs)} / ${fmtMs(callerState.liveLatencyStats.p90Ms)}`;
+  wrongRateEl.textContent = `${callerState.wrongShotRatePct.toFixed(1)}%`;
+  streakEl.textContent = `${callerState.streak} (${callerState.longestStreak})`;
+
+  if (callerState.status === "waiting") {
+    stageEl.textContent = callerState.peerConnected
+      ? "READY · CLICK START 60S MATCH"
+      : "CONNECT SHOOTER SCREEN TO BEGIN";
+  } else if (callerState.status === "disconnected") {
+    stageEl.textContent = "PAUSED — CONNECTION LOST";
+  } else if (callerState.status === "finished") {
+    stageEl.textContent = "MATCH FINISHED — CHECK LATENCY & LEADERBOARD";
+  } else {
+    stageEl.textContent = `${callerState.stageTitle} · ROUND #${callerState.roundNumber}`;
+  }
+
+  // Callout cue banner
+  cueEl.className = "feedback-badge";
+  if (callerState.status === "playing" && callerState.roundActive && callerState.currentTargetLane) {
+    if (callerState.stage === 2 && callerState.shiftedCount > 0 && callerState.previousLane) {
+      cueEl.classList.add("warn");
+      cueEl.textContent = `SHIFT! ${callerState.previousLane} → CALL ${callerState.currentTargetLane}`;
+    } else if (callerState.stage === 3) {
+      cueEl.classList.add("hit");
+      const secondPart = callerState.secondTargetVisible && callerState.secondTargetLane
+        ? ` THEN ${callerState.secondTargetLane}`
+        : " (WAIT #2...)";
+      cueEl.textContent =
+        callerState.lanes.some((l) => l.isCleared)
+          ? `NOW CALL #2: ${callerState.currentTargetLane}`
+          : `CALL #1: ${callerState.currentTargetLane}${secondPart}`;
+    } else {
+      cueEl.classList.add("hit");
+      cueEl.textContent = `CALL: ${callerState.currentTargetLane}`;
+    }
+  } else if (callerState.lastFeedback === "WRONG") {
+    cueEl.classList.add("wrong");
+    cueEl.textContent = "SHOOTER MISSED (-150)";
+  } else if (callerState.lastFeedback === "TIMEOUT") {
+    cueEl.classList.add("warn");
+    cueEl.textContent = "TIMEOUT — NEXT ROUND";
+  } else {
+    cueEl.textContent = callerState.status.toUpperCase();
+  }
+
+  // Lanes view
+  for (const laneInfo of callerState.lanes) {
+    const { card, tag } = laneCards[laneInfo.lane];
+    card.className = "lane-block";
+    if (laneInfo.isCleared) {
+      card.classList.add("caller-cleared");
+      tag.textContent = "CLEARED ✓";
+    } else if (laneInfo.isCurrentTarget) {
+      card.classList.add(laneInfo.orderBadge === 2 ? "caller-target-2" : "caller-target-1");
+      tag.textContent = laneInfo.orderBadge === 2 ? "#2 CALL NOW!" : "CALL THIS!";
+    } else if (laneInfo.orderBadge === 2) {
+      card.classList.add("caller-target-2");
+      tag.textContent = "#2 SECOND";
+    } else {
+      card.classList.add("caller-decoy");
+      tag.textContent = "DECOY";
+    }
+  }
+
+  // Mark exact visual paint time when a new target cue appears on Caller screen
+  const cueKey = `${callerState.matchId}:${callerState.roundNumber}:${callerState.shiftedCount}:${callerState.currentTargetLane}:${callerState.secondTargetVisible}`;
+  if (callerState.status === "playing" && callerState.roundActive && cueKey !== lastPaintedCueKey) {
+    lastPaintedCueKey = cueKey;
+    requestAnimationFrame(() => {
+      engine.markCallerAnswerPainted(Date.now());
+    });
+  }
+}
+
+function renderTurnLog(summary: CalloutMatchSummary | null): void {
+  if (!summary || summary.turns.length === 0) {
+    turnLogContainer.innerHTML =
+      '<div style="color: var(--muted); font-size: 13px;">Play a match to inspect per-turn Caller → Shooter latency (ms).</div>';
+    return;
+  }
+
+  const rows = summary.turns
+    .map(
+      (t) => `
+      <tr>
+        <td>#${t.roundNumber}</td>
+        <td>S${t.stage} (${t.stepIndex})</td>
+        <td>${t.expectedLane}</td>
+        <td>${t.shotLane ?? "--"}</td>
+        <td>${t.outcome.toUpperCase()}</td>
+        <td>${fmtMs(t.latencyMs)}</td>
+      </tr>`
+    )
+    .join("");
+
+  turnLogContainer.innerHTML = `
+    <div style="font-size: 12px; color: var(--muted); margin-bottom: 8px;">
+      Hits: ${summary.hits} · Median: <strong>${fmtMs(summary.latencyAllHits.medianMs)}</strong> ·
+      P90: <strong>${fmtMs(summary.latencyAllHits.p90Ms)}</strong> ·
+      Mean: ${fmtMs(summary.latencyAllHits.meanMs)}
+    </div>
+    <table class="data-table">
+      <thead>
+        <tr><th>Rnd</th><th>Stg</th><th>Real</th><th>Shot</th><th>Result</th><th>Latency</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+function renderPairLeaderboard(): void {
+  const entries = loadPairLeaderboard();
+  if (entries.length === 0) {
+    leaderboardContainer.innerHTML =
+      '<div style="color: var(--muted); font-size: 13px;">No pair runs recorded yet.</div>';
+    return;
+  }
+  const rows = entries
+    .map(
+      (e, idx) => `
+      <tr>
+        <td>#${idx + 1}</td>
+        <td>${escapeHtml(e.pairName)}</td>
+        <td>${e.score}</td>
+        <td>${fmtMs(e.medianLatencyMs)} / ${fmtMs(e.p90LatencyMs)}</td>
+        <td>${e.wrongShotRatePct.toFixed(1)}%</td>
+        <td>${e.longestStreak}</td>
+      </tr>`
+    )
+    .join("");
+
+  leaderboardContainer.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr><th>#</th><th>Pair</th><th>Score</th><th>Med/P90</th><th>Wrong%</th><th>Streak</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+function updateExportButtons(): void {
+  const sessionMatches = loadSessionMatches();
+  exportMatchBtn.disabled = !lastCompletedSummary && sessionMatches.length === 0;
+  exportSessionBtn.disabled = sessionMatches.length === 0;
+  exportSessionBtn.textContent = `Export Session JSON (${sessionMatches.length})`;
+}
+
+function downloadJson(filename: string, contents: string): void {
+  const blob = new Blob([contents], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+openShooterBtn.addEventListener("click", () => {
+  const qs = serializeCalloutConfigToQuery(engine.getConfig(), room);
+  window.open(`./callout-shooter.html?${qs}`, "skyblitz_callout_shooter", "width=1100,height=780");
+});
+
+startBtn.addEventListener("click", () => {
+  const now = Date.now();
+  engine.startMatch(now, pairNameInput.value);
+  broadcastAndRender(now);
+});
+
+resetBtn.addEventListener("click", () => {
+  engine.resetToWaiting();
+  broadcastAndRender(Date.now());
+});
+
+applyConfigBtn.addEventListener("click", () => {
+  const updated = engine.updateConfig({
+    laneChangeCadenceMs: Number(cadenceInput.value),
+    targetSpacingMs: Number(spacingInput.value),
+    roundTimeoutMs: Number(timeoutInput.value),
+    matchDurationSec: Number(durationInput.value),
+    autoResetSec: Number(autoResetInput.value),
+  });
+  populateConfigInputs();
+  const qs = serializeCalloutConfigToQuery(updated, room);
+  window.history.replaceState(null, "", `?${qs}`);
+  configStatusEl.textContent = `Applied! Cadence=${updated.laneChangeCadenceMs}ms, Spacing=${updated.targetSpacingMs}ms`;
+  broadcastAndRender(Date.now());
+});
+
+defaultConfigBtn.addEventListener("click", () => {
+  engine.updateConfig({ ...DEFAULT_CALLOUT_CONFIG });
+  populateConfigInputs();
+  const qs = serializeCalloutConfigToQuery(engine.getConfig(), room);
+  window.history.replaceState(null, "", `?${qs}`);
+  configStatusEl.textContent = "Reset to callout.config.json defaults.";
+  broadcastAndRender(Date.now());
+});
+
+copyUrlBtn.addEventListener("click", async () => {
+  const qs = serializeCalloutConfigToQuery(engine.getConfig(), room);
+  const fullUrl = `${window.location.origin}${window.location.pathname}?${qs}`;
+  try {
+    await navigator.clipboard.writeText(fullUrl);
+    configStatusEl.textContent = "Copied shareable config URL!";
+  } catch {
+    configStatusEl.textContent = fullUrl;
+  }
+});
+
+exportMatchBtn.addEventListener("click", () => {
+  const sessionMatches = loadSessionMatches();
+  const target = lastCompletedSummary ?? sessionMatches[sessionMatches.length - 1];
+  if (!target) return;
+  downloadJson(`skyblitz-callout-${target.matchId}.json`, buildMatchExportPayload(target));
+});
+
+exportSessionBtn.addEventListener("click", () => {
+  const sessionMatches = loadSessionMatches();
+  if (sessionMatches.length === 0) return;
+  downloadJson(
+    `skyblitz-callout-session-${sessionMatches.length}matches.json`,
+    buildSessionExportPayload(sessionMatches)
+  );
+});
+
+clearSessionBtn.addEventListener("click", () => {
+  clearSessionMatches();
+  lastCompletedSummary = null;
+  renderTurnLog(null);
+  updateExportButtons();
+});
+
+function fmtMs(val: number | null): string {
+  return val === null ? "--" : `${val} ms`;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+populateConfigInputs();
+renderPairLeaderboard();
+const existing = loadSessionMatches();
+renderTurnLog(existing.length > 0 ? existing[existing.length - 1] : null);
+updateExportButtons();
+
+sync.start();
+broadcastAndRender(Date.now());
+
+// 20Hz authoritative tick loop for timer, Stage 2 shifts, Stage 3 spacing, timeouts, and auto-reset
+window.setInterval(() => {
+  const now = Date.now();
+  engine.tick(now);
+  broadcastAndRender(now);
+}, 50);
+
+// Ensure LANES is referenced cleanly
+void LANES;

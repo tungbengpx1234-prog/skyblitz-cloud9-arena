@@ -9,6 +9,8 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, "index.html"),
         leaderboard: resolve(__dirname, "leaderboard.html"),
+        calloutShooter: resolve(__dirname, "callout-shooter.html"),
+        calloutCaller: resolve(__dirname, "callout-caller.html"),
       },
     },
   },

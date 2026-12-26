@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SKYBLITZ: CALLOUT · Screen 2 (CALLER)</title>
+    <link rel="stylesheet" href="/src/callout/callout.css" />
+  </head>
+  <body>
+    <div class="callout-shell">
+      <header class="top-bar">
+        <div>
+          <div class="role-title">SKYBLITZ: CALLOUT — SCREEN 2 (CALLER)</div>
+          <div class="role-sub">
+            You see the real target(s). Hands off the mouse during play — CALL OUT LOUD to your Shooter!
+          </div>
+        </div>
+        <div class="pill-row">
+          <span class="pill" id="caller-room-pill">ROOM: skyblitz-callout</span>
+          <span class="pill disconnected" id="caller-conn-pill">SHOOTER: DISCONNECTED</span>
+          <a class="btn" href="./index.html">1P Mode</a>
+          <button type="button" class="btn" id="open-shooter-btn">Open Shooter Window</button>
+          <button type="button" class="btn btn-primary" id="start-match-btn" disabled>Start 60s Match</button>
+          <button type="button" class="btn" id="reset-match-btn">Reset</button>
+        </div>
+      </header>
+
+      <div class="alert-banner" id="caller-alert"></div>
+
+      <section class="hud-grid">
+        <div class="hud-box">
+          <div class="hud-label">Time Left</div>
+          <div class="hud-val" id="caller-time">60.0s</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Pair Score</div>
+          <div class="hud-val" id="caller-score">0</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Last Latency</div>
+          <div class="hud-val" id="caller-last-ms">--</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Median / P90</div>
+          <div class="hud-val" id="caller-med-p90" style="font-size: 20px;">-- / --</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Wrong Shot Rate</div>
+          <div class="hud-val" id="caller-wrong-rate">0.0%</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Streak (Best)</div>
+          <div class="hud-val" id="caller-streak">0 (0)</div>
+        </div>
+      </section>
+
+      <section class="stage-banner">
+        <div class="stage-name" id="caller-stage">CONNECT SHOOTER SCREEN TO BEGIN</div>
+        <div class="feedback-badge" id="caller-callout-cue">WAITING</div>
+      </section>
+
+      <section class="lanes-grid" id="caller-lanes">
+        <div class="lane-block caller-decoy" id="caller-lane-A">
+          <span class="lane-letter">A</span>
+          <span class="lane-tag" id="caller-tag-A">DECOY</span>
+        </div>
+        <div class="lane-block caller-decoy" id="caller-lane-B">
+          <span class="lane-letter">B</span>
+          <span class="lane-tag" id="caller-tag-B">DECOY</span>
+        </div>
+        <div class="lane-block caller-decoy" id="caller-lane-C">
+          <span class="lane-letter">C</span>
+          <span class="lane-tag" id="caller-tag-C">DECOY</span>
+        </div>
+        <div class="lane-block caller-decoy" id="caller-lane-D">
+          <span class="lane-letter">D</span>
+          <span class="lane-tag" id="caller-tag-D">DECOY</span>
+        </div>
+      </section>
+
+      <section class="panel-card">
+        <h2>Live Playtest Configuration (No Code Changes Needed)</h2>
+        <div class="config-grid">
+          <div class="field">
+            <label for="cfg-pair-name">Pair Name</label>
+            <input id="cfg-pair-name" type="text" value="DUO #1" maxlength="32" />
+          </div>
+          <div class="field">
+            <label for="cfg-cadence">Lane-Change Cadence (ms, Stage 2)</label>
+            <input id="cfg-cadence" type="number" min="300" max="6000" step="50" />
+          </div>
+          <div class="field">
+            <label for="cfg-spacing">Target Spacing (ms, Stage 3)</label>
+            <input id="cfg-spacing" type="number" min="0" max="4000" step="50" />
+          </div>
+          <div class="field">
+            <label for="cfg-timeout">Round Timeout (ms)</label>
+            <input id="cfg-timeout" type="number" min="1500" max="15000" step="100" />
+          </div>
+          <div class="field">
+            <label for="cfg-duration">Match Duration (sec)</label>
+            <input id="cfg-duration" type="number" min="15" max="180" step="5" />
+          </div>
+          <div class="field">
+            <label for="cfg-autoreset">Auto-Reset After Match (sec, 0=off)</label>
+            <input id="cfg-autoreset" type="number" min="0" max="60" step="5" />
+          </div>
+        </div>
+        <div class="controls-row">
+          <button type="button" class="btn btn-warn" id="apply-config-btn">Apply Config</button>
+          <button type="button" class="btn" id="default-config-btn">Reset Defaults</button>
+          <button type="button" class="btn" id="copy-url-btn">Copy Config URL</button>
+          <span id="config-status" style="font-size: 12px; color: var(--muted);"></span>
+        </div>
+      </section>
+
+      <section class="two-col">
+        <div class="panel-card">
+          <h2>Latency Log &amp; JSON Export (Caller → Shooter)</h2>
+          <div class="controls-row" style="margin-top: 0; margin-bottom: 12px;">
+            <button type="button" class="btn btn-primary" id="export-match-btn" disabled>Export Last Match JSON</button>
+            <button type="button" class="btn" id="export-session-btn" disabled>Export Session JSON (0)</button>
+            <button type="button" class="btn" id="clear-session-btn">Clear Session</button>
+          </div>
+          <div id="caller-turn-log-container" style="max-height: 280px; overflow-y: auto;"></div>
+        </div>
+
+        <div class="panel-card">
+          <h2>Pair Leaderboard (Local Offline)</h2>
+          <div id="pair-leaderboard-container" style="max-height: 280px; overflow-y: auto;"></div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/callout/caller-main.ts"></script>
+  </body>
+</html>

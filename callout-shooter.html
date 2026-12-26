@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SKYBLITZ: CALLOUT · Screen 1 (SHOOTER)</title>
+    <link rel="stylesheet" href="/src/callout/callout.css" />
+  </head>
+  <body>
+    <div class="callout-shell">
+      <header class="top-bar">
+        <div>
+          <div class="role-title">SKYBLITZ: CALLOUT — SCREEN 1 (SHOOTER)</div>
+          <div class="role-sub">
+            All 4 targets look identical. Listen to your Caller and click lane A / B / C / D (or press keys A/B/C/D or 1/2/3/4).
+          </div>
+        </div>
+        <div class="pill-row">
+          <span class="pill" id="shooter-room-pill">ROOM: skyblitz-callout</span>
+          <span class="pill disconnected" id="shooter-conn-pill">CALLER: DISCONNECTED</span>
+          <a class="btn" href="./index.html">1P Mode</a>
+          <a class="btn" id="open-caller-link" href="./callout-caller.html" target="_blank" rel="noopener">Open Caller Screen</a>
+        </div>
+      </header>
+
+      <div class="alert-banner" id="shooter-alert"></div>
+
+      <section class="hud-grid">
+        <div class="hud-box">
+          <div class="hud-label">Time Left</div>
+          <div class="hud-val" id="shooter-time">60.0s</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Pair Score</div>
+          <div class="hud-val" id="shooter-score">0</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Streak (Best)</div>
+          <div class="hud-val" id="shooter-streak">0 (0)</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Wrong Shot Rate</div>
+          <div class="hud-val" id="shooter-wrong-rate">0.0%</div>
+        </div>
+      </section>
+
+      <section class="stage-banner">
+        <div class="stage-name" id="shooter-stage">WAITING FOR CALLER TO START</div>
+        <div class="feedback-badge" id="shooter-feedback">READY</div>
+      </section>
+
+      <section class="lanes-grid" id="shooter-lanes">
+        <button type="button" class="lane-block inactive" data-lane="A" id="lane-btn-A" disabled>
+          <span class="lane-letter">A</span>
+          <span class="lane-tag">KEY A / 1</span>
+        </button>
+        <button type="button" class="lane-block inactive" data-lane="B" id="lane-btn-B" disabled>
+          <span class="lane-letter">B</span>
+          <span class="lane-tag">KEY B / 2</span>
+        </button>
+        <button type="button" class="lane-block inactive" data-lane="C" id="lane-btn-C" disabled>
+          <span class="lane-letter">C</span>
+          <span class="lane-tag">KEY C / 3</span>
+        </button>
+        <button type="button" class="lane-block inactive" data-lane="D" id="lane-btn-D" disabled>
+          <span class="lane-letter">D</span>
+          <span class="lane-tag">KEY D / 4</span>
+        </button>
+      </section>
+
+      <section class="panel-card" id="shooter-summary-card" style="display: none;">
+        <h2>Match Complete — Pair Summary</h2>
+        <div class="summary-grid" id="shooter-summary-grid"></div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/callout/shooter-main.ts"></script>
+  </body>
+</html>

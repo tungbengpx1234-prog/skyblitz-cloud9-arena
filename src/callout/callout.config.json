@@ -1,0 +1,12 @@
+{
+  "matchDurationSec": 60,
+  "stage1EndSec": 20,
+  "stage2EndSec": 40,
+  "laneChangeCadenceMs": 1500,
+  "targetSpacingMs": 600,
+  "roundTimeoutMs": 5000,
+  "interRoundGapMs": 450,
+  "heartbeatIntervalMs": 300,
+  "connectionTimeoutMs": 1500,
+  "autoResetSec": 15
+}

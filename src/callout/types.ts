@@ -1,0 +1,203 @@
+export type LaneId = "A" | "B" | "C" | "D";
+
+export const LANES: readonly LaneId[] = ["A", "B", "C", "D"] as const;
+
+export type CalloutStage = 1 | 2 | 3;
+
+export type CalloutStatus = "waiting" | "playing" | "disconnected" | "finished";
+
+export interface CalloutConfig {
+  matchDurationSec: number;
+  stage1EndSec: number;
+  stage2EndSec: number;
+  /** Stage 2: how often (ms) the real target shifts to another lane. */
+  laneChangeCadenceMs: number;
+  /** Stage 3: spacing (ms) between target #1 and target #2 activation/reveal. */
+  targetSpacingMs: number;
+  /** Maximum time (ms) before an unanswered round times out and advances. */
+  roundTimeoutMs: number;
+  /** Brief pause (ms) between rounds. */
+  interRoundGapMs: number;
+  /** Peer heartbeat interval (ms). */
+  heartbeatIntervalMs: number;
+  /** Peer disconnect threshold (ms) without a heartbeat. */
+  connectionTimeoutMs: number;
+  /** Auto-reset countdown (seconds) after match end; 0 disables auto-reset. */
+  autoResetSec: number;
+}
+
+export type TurnOutcome = "hit" | "wrong" | "timeout";
+
+export interface LatencyTurnRecord {
+  roundNumber: number;
+  stage: CalloutStage;
+  stepIndex: 1 | 2;
+  shiftedCount: number;
+  /** Epoch ms when Caller rendered the active answer (or latest shifted answer). */
+  callerShownAtMs: number;
+  /** Epoch ms when Shooter pressed the lane (null on timeout). */
+  shooterPressedAtMs: number | null;
+  /** Epoch ms when Caller received the shot (null on timeout). */
+  callerReceivedAtMs: number | null;
+  /** Reaction latency in ms from Caller seeing answer to Shooter pressing (null on timeout). */
+  latencyMs: number | null;
+  /** Local sync transport delay in ms (null on timeout). */
+  transportDelayMs: number | null;
+  outcome: TurnOutcome;
+  expectedLane: LaneId;
+  shotLane: LaneId | null;
+  pointsDelta: number;
+}
+
+export interface LatencyStats {
+  sampleCount: number;
+  minMs: number | null;
+  meanMs: number | null;
+  medianMs: number | null;
+  p90Ms: number | null;
+  maxMs: number | null;
+}
+
+export interface CalloutMatchSummary {
+  matchId: string;
+  pairName: string;
+  startedAt: string;
+  finishedAt: string;
+  config: CalloutConfig;
+  score: number;
+  hits: number;
+  wrongShots: number;
+  timeouts: number;
+  totalShots: number;
+  wrongShotRatePct: number;
+  accuracyPct: number;
+  longestStreak: number;
+  roundsPlayed: number;
+  latencyAllHits: LatencyStats;
+  latencyByStage: Record<CalloutStage, LatencyStats>;
+  turns: LatencyTurnRecord[];
+}
+
+export type ShooterLaneVisualState = "idle" | "hit" | "wrong";
+
+export interface ShooterPublicLane {
+  lane: LaneId;
+  active: boolean;
+  visualState: ShooterLaneVisualState;
+}
+
+/**
+ * STRICT PUBLIC SNAPSHOT FOR SCREEN 1 (SHOOTER).
+ * Must NEVER contain real target lane IDs, answer sequences, or any field
+ * that distinguishes the real target from the 3 decoy targets.
+ */
+export interface ShooterPublicState {
+  matchId: string;
+  status: CalloutStatus;
+  peerConnected: boolean;
+  pairName: string;
+  timeLeftMs: number;
+  matchDurationMs: number;
+  stage: CalloutStage;
+  stageTitle: string;
+  roundNumber: number;
+  roundActive: boolean;
+  /** Increments every time Stage 2 shifts so all 4 blocks flash identically. */
+  shiftPulseSeq: number;
+  requiredSteps: 1 | 2;
+  completedSteps: number;
+  lanes: readonly ShooterPublicLane[];
+  score: number;
+  streak: number;
+  longestStreak: number;
+  hits: number;
+  wrongShots: number;
+  wrongShotRatePct: number;
+  lastFeedback: "NONE" | "HIT" | "STEP_1_OK" | "WRONG" | "TIMEOUT" | "PAUSED";
+  disconnectReason: string | null;
+  summary: ShooterPublicSummary | null;
+}
+
+export interface ShooterPublicSummary {
+  pairName: string;
+  score: number;
+  hits: number;
+  wrongShots: number;
+  wrongShotRatePct: number;
+  longestStreak: number;
+  medianLatencyMs: number | null;
+  p90LatencyMs: number | null;
+  meanLatencyMs: number | null;
+  autoResetRemainingSec: number | null;
+}
+
+export interface CallerLaneView {
+  lane: LaneId;
+  /** null if decoy, 1 if active/first target, 2 if second target in Stage 3. */
+  orderBadge: 1 | 2 | null;
+  /** true when this lane is the CURRENT lane Shooter must hit right now. */
+  isCurrentTarget: boolean;
+  /** true in Stage 3 when target #2 is scheduled but waiting for targetSpacingMs. */
+  isUpcomingTarget: boolean;
+  /** true if already hit in this round. */
+  isCleared: boolean;
+}
+
+export interface CallerState {
+  matchId: string;
+  status: CalloutStatus;
+  peerConnected: boolean;
+  pairName: string;
+  timeLeftMs: number;
+  matchDurationMs: number;
+  stage: CalloutStage;
+  stageTitle: string;
+  roundNumber: number;
+  roundActive: boolean;
+  shiftedCount: number;
+  previousLane: LaneId | null;
+  currentTargetLane: LaneId | null;
+  secondTargetLane: LaneId | null;
+  secondTargetVisible: boolean;
+  lanes: readonly CallerLaneView[];
+  score: number;
+  streak: number;
+  longestStreak: number;
+  hits: number;
+  wrongShots: number;
+  timeouts: number;
+  wrongShotRatePct: number;
+  lastLatencyMs: number | null;
+  liveLatencyStats: LatencyStats;
+  lastFeedback: ShooterPublicState["lastFeedback"];
+  disconnectReason: string | null;
+  summary: CalloutMatchSummary | null;
+}
+
+export interface PairLeaderboardEntry {
+  id: string;
+  pairName: string;
+  score: number;
+  medianLatencyMs: number | null;
+  p90LatencyMs: number | null;
+  wrongShotRatePct: number;
+  longestStreak: number;
+  laneChangeCadenceMs: number;
+  targetSpacingMs: number;
+  createdAt: string;
+}
+
+export type SyncRole = "caller" | "shooter";
+
+export type CalloutSyncMessage =
+  | { type: "HEARTBEAT"; room: string; role: SyncRole; sentAtMs: number }
+  | { type: "PEER_CLOSED"; room: string; role: SyncRole; sentAtMs: number }
+  | { type: "SHOOTER_STATE"; room: string; state: ShooterPublicState; sentAtMs: number }
+  | {
+      type: "SHOOTER_SHOT";
+      room: string;
+      matchId: string;
+      roundNumber: number;
+      lane: LaneId;
+      shooterPressedAtMs: number;
+    };
