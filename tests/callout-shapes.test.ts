@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+/// <reference types="vite/client" />
+import shooterSource from "../src/callout/shooter-main.ts?raw";
+import callerHtml from "../callout-caller.html?raw";
 import { describe, expect, it } from "vitest";
 import { CalloutEngine } from "../src/callout/engine";
 import { buildMatchExportPayload, buildSessionExportPayload } from "../src/callout/latency";
@@ -112,11 +114,10 @@ describe("CALLOUT shapes, playtest gating, duration label, export privacy, reloa
 });
 
 describe("P2 fixes: lane tags follow positions, Caller telemetry is playtest-gated", () => {
-    const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
       const bodyOf = (html: string) => html.replace(/[\s\S]*<body>|<\/body>[\s\S]*/g, "");
 
   it("relabels each .lane-tag to KEY n for its new position in applyShapeLayout", () => {
-    const src = read("../src/callout/shooter-main.ts");
+    const src = shooterSource;
     const fn = src.slice(src.indexOf("function applyShapeLayout"));
     const body = fn.slice(0, fn.indexOf("\n}\n"));
     expect(body).toMatch(/querySelector<HTMLElement>\("\.lane-tag"\)/);
@@ -125,7 +126,7 @@ describe("P2 fixes: lane tags follow positions, Caller telemetry is playtest-gat
   });
 
         it("hides the two Caller telemetry HUD boxes unless ?playtest=1", () => {
-          const html = read("../callout-caller.html");
+          const html = callerHtml;
           for (const search of ["", "?playtest=1"]) {
             document.body.innerHTML = bodyOf(html);
             const playtest = isPlaytestMode(search);

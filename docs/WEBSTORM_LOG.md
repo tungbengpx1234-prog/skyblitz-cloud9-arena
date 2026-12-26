@@ -23,3 +23,4 @@ Base commit `4e7af09`. All edits below were typed by hand in the WebStorm editor
 | 05:46 | Run Configuration "Vitest Unit Tests" | 8 files, 43/43 tests passed, exit code 0 (started 22:46:16 UTC). |
 | 05:48 | Git tool window → Commit (IDE Git UI) | Commit `a04d360c1eae15c1458067300254dda2f49dcffb` (parent `4e7af09`) on `feat/callout-prototype`: 4 files, `.idea/*` left uncommitted, not pushed. Code analysis flagged 2 warnings on commit. |
 
+| 05:59 | Editor | Follow-up typed in WebStorm: `tests/callout-shapes.test.ts` no longer imports `node:fs`; uses Vite `?raw` imports (`vite/client` reference) so `tsc --noEmit` passes. |
