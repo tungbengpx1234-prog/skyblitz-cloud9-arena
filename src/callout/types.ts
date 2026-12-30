@@ -17,7 +17,7 @@ export const SHAPE_NAMES: readonly ShapeName[] = ["MOON", "BOLT", "FISH", "KEY"]
 
 export type CalloutStage = 1 | 2 | 3;
 
-export type CalloutStatus = "waiting" | "playing" | "disconnected" | "finished";
+export type CalloutStatus = "waiting" | "practice" | "playing" | "disconnected" | "finished";
 
 export interface CalloutConfig {
   matchDurationSec: number;
@@ -39,7 +39,7 @@ export interface CalloutConfig {
   autoResetSec: number;
 }
 
-export type TurnOutcome = "hit" | "wrong" | "timeout";
+export type TurnOutcome = "hit" | "wrong" | "timeout" | "hold_ok" | "hold_fail";
 
 export interface LatencyTurnRecord {
   roundNumber: number;
@@ -57,9 +57,12 @@ export interface LatencyTurnRecord {
   /** Local sync transport delay in ms (null on timeout). */
   transportDelayMs: number | null;
   outcome: TurnOutcome;
-  expectedLane: LaneId;
+  /** Real target; null on HOLD rounds (no real target). */
+  expectedLane: LaneId | null;
   shotLane: LaneId | null;
   pointsDelta: number;
+  /** Round kind (added in the discipline rework; absent in older exports). */
+  kind?: string;
 }
 
 export interface LatencyStats {
@@ -89,6 +92,27 @@ export interface CalloutMatchSummary {
   latencyAllHits: LatencyStats;
   latencyByStage: Record<CalloutStage, LatencyStats>;
   turns: LatencyTurnRecord[];
+  /** Match seed (hex) that generated the round order. */
+  seed?: string;
+  finalVariants?: string[];
+  tier?: PairTier;
+  holdOk?: number;
+  holdFails?: number;
+  changeRounds?: number;
+}
+
+export type PairTier = "ROOKIE" | "BRONZE" | "SILVER" | "GOLD" | "ACE";
+
+export type PracticeStep = "roles" | "round1" | "round2" | "done";
+
+/** Practice state, identical on both screens; never carries an answer. */
+export interface PracticePublicState {
+  step: PracticeStep;
+  /** 1 or 2 while a practice round is shown. */
+  roundIndex: 0 | 1 | 2;
+  cleared: number;
+  skipKey: "S";
+  attempts: number;
 }
 
 export type ShooterLaneVisualState = "idle" | "hit" | "wrong";
@@ -99,6 +123,8 @@ export interface ShooterPublicLane {
   shape: ShapeName;
   active: boolean;
   visualState: ShooterLaneVisualState;
+  /** Hidden-shape variant: the drawing is covered; the key position still works. */
+  hidden?: boolean;
 }
 
 /**
@@ -128,9 +154,25 @@ export interface ShooterPublicState {
   hits: number;
   wrongShots: number;
   wrongShotRatePct: number;
-  lastFeedback: "NONE" | "HIT" | "STEP_1_OK" | "WRONG" | "TIMEOUT" | "PAUSED";
+  lastFeedback:
+    | "NONE"
+    | "HIT"
+    | "STEP_1_OK"
+    | "WRONG"
+    | "TIMEOUT"
+    | "PAUSED"
+    | "HOLD_OK"
+    | "HOLD_FAIL"
+    | "PRACTICE_OK"
+    | "PRACTICE_RETRY";
   disconnectReason: string | null;
   summary: ShooterPublicSummary | null;
+  practice: PracticePublicState | null;
+  /** Call-to-shot time of the latest shot, shown on both screens after each shot. */
+  lastCallToShotMs: number | null;
+  /** Final-stretch banner text (variant names only, never an answer). */
+  finalStretchLabel: string | null;
+  paceLevel: number;
 }
 
 export interface ShooterPublicSummary {
@@ -144,6 +186,11 @@ export interface ShooterPublicSummary {
   p90LatencyMs: number | null;
   meanLatencyMs: number | null;
   autoResetRemainingSec: number | null;
+  seed?: string;
+  tier?: PairTier;
+  finalVariants?: string[];
+  holdOk?: number;
+  holdFails?: number;
 }
 
 export interface CallerLaneView {
@@ -174,6 +221,15 @@ export interface CallerState {
   shiftedCount: number;
   previousLane: LaneId | null;
   currentTargetLane: LaneId | null;
+  roundKind: string;
+  holdActive: boolean;
+  changePending: boolean;
+  oneWordOnly: boolean;
+  practice: PracticePublicState | null;
+  seedHex: string | null;
+  finalVariants: string[];
+  finalStretchLabel: string | null;
+  lastCallToShotMs: number | null;
   secondTargetLane: LaneId | null;
   secondTargetVisible: boolean;
   lanes: readonly CallerLaneView[];
@@ -202,6 +258,8 @@ export interface PairLeaderboardEntry {
   laneChangeCadenceMs: number;
   targetSpacingMs: number;
   createdAt: string;
+  seed?: string;
+  tier?: string;
 }
 
 export type SyncRole = "caller" | "shooter";
@@ -216,6 +274,11 @@ export type CalloutSyncMessage = SyncMessageMeta &
     | { type: "HEARTBEAT"; room: string; role: SyncRole; sentAtMs: number }
     | { type: "PEER_CLOSED"; room: string; role: SyncRole; sentAtMs: number }
     | { type: "SHOOTER_STATE"; room: string; state: ShooterPublicState; sentAtMs: number }
+    | {
+        type: "PRACTICE_SKIP";
+        room: string;
+        sentAtMs: number;
+      }
     | {
         type: "SHOOTER_SHOT";
         room: string;

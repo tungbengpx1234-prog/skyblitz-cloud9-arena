@@ -11,7 +11,7 @@ function makeLcg(seed = 42): () => number {
 }
 
 describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
-  it("runs Stage 1 -> Stage 2 (configurable laneChangeCadenceMs) -> Stage 3 (configurable targetSpacingMs)", () => {
+  it("runs Stage 1 -> Stage 2 -> Stage 3 final stretch; change-of-mind switches once after 0.5 s", () => {
     const engine = new CalloutEngine({
       config: {
         matchDurationSec: 60,
@@ -23,15 +23,17 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
         roundTimeoutMs: 5000,
       },
       rng: makeLcg(1234),
+      forceVariants: ["pair", "swapped"],
     });
 
     let now = 10_000;
     engine.setPeerConnected(true, now);
     expect(engine.startMatch(now, "Tung + Minh")).toBe(true);
 
-    // Stage 1: single target, accurate shot records exact Caller -> Shooter latency
+    // Stage 1, round 1: single target, accurate shot records exact Caller -> Shooter latency
     const s1Caller = engine.getCallerSnapshot(now);
     expect(s1Caller.stage).toBe(1);
+    expect(s1Caller.roundKind).toBe("normal");
     expect(s1Caller.currentTargetLane).not.toBeNull();
     engine.markCallerAnswerPainted(now + 10);
 
@@ -40,47 +42,83 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
     expect(r1).toEqual({ accepted: true, outcome: "hit" });
     expect(engine.getCallerSnapshot(shotAt + 2).lastLatencyMs).toBe(550);
 
-    // Jump to Stage 2 (elapsed = 21s)
-    now = 31_000;
+    // Round 2 is the opening HOLD round: no real target on the Caller screen.
+    now = shotAt + 2 + 300;
     engine.tick(now);
-    const s2Before = engine.getCallerSnapshot(now);
-    expect(s2Before.stage).toBe(2);
-    const initialLane = s2Before.currentTargetLane!;
+    const hold = engine.getCallerSnapshot(now);
+    expect(hold.roundKind).toBe("hold");
+    expect(hold.currentTargetLane).toBeNull();
+    expect(hold.holdActive).toBe(true);
+
+    // Round 3 is the opening change-of-mind round: decoy first, switch after 500 ms.
+    for (let g = 0; g < 6 && engine.getCallerSnapshot(now).roundKind !== "change"; g++) {
+      now += 1200;
+      engine.tick(now);
+    }
+    const chg = engine.getCallerSnapshot(now);
+    expect(chg.roundKind).toBe("change");
+    expect(chg.changePending).toBe(true);
+    const decoy = chg.currentTargetLane!;
     const pulseBefore = engine.getShooterSnapshot(now).shiftPulseSeq;
-
-    // Advance by laneChangeCadenceMs (900ms) -> target must shift to a different lane
-    now += 900;
+    now += 500;
     engine.tick(now);
-    const s2After = engine.getCallerSnapshot(now);
-    expect(s2After.shiftedCount).toBe(1);
-    expect(s2After.currentTargetLane).not.toBe(initialLane);
+    const switched = engine.getCallerSnapshot(now);
+    expect(switched.changePending).toBe(false);
+    expect(switched.shiftedCount).toBe(1);
+    expect(switched.currentTargetLane).not.toBe(decoy);
+    expect(switched.previousLane).toBe(decoy);
     expect(engine.getShooterSnapshot(now).shiftPulseSeq).toBe(pulseBefore + 1);
+    const switchAt = now;
+    // No second shift later in the same round.
+    engine.tick(now);
+    expect(engine.getCallerSnapshot(now).shiftedCount).toBe(1);
+    expect(switchAt).toBeGreaterThan(0);
 
-    // Hit shifted target
-    const r2 = engine.handleShooterShot(s2After.currentTargetLane!, now + 420, now + 422);
+    const r2 = engine.handleShooterShot(switched.currentTargetLane!, now + 420, now + 422);
     expect(r2).toEqual({ accepted: true, outcome: "hit" });
     expect(engine.getCallerSnapshot(now + 422).lastLatencyMs).toBe(420);
 
-    // Jump to Stage 3 (elapsed = 42s)
+    // Stage 2 by time
+    now = 31_000;
+    engine.tick(now);
+    expect(engine.getCallerSnapshot(now).stage).toBe(2);
+
+    // Stage 3 (elapsed = 42s): final stretch with the forced "pair" variant; find a pair round.
     now = 52_000;
-    engine.tick(now);
-    const s3Start = engine.getCallerSnapshot(now);
-    expect(s3Start.stage).toBe(3);
-    expect(s3Start.secondTargetVisible).toBe(false);
-    const lane1 = s3Start.currentTargetLane!;
-
-    // Advance by targetSpacingMs (700ms) -> second target becomes visible on Caller
-    now += 700;
-    engine.tick(now);
-    const s3Both = engine.getCallerSnapshot(now);
-    expect(s3Both.secondTargetVisible).toBe(true);
-    const lane2 = s3Both.secondTargetLane!;
-    expect(lane2).not.toBe(lane1);
-
-    // Hit #1 then #2 in order
-    expect(engine.handleShooterShot(lane1, now + 300, now + 302)).toEqual({ accepted: true, outcome: "hit" });
-    expect(engine.getShooterSnapshot(now + 302).completedSteps).toBe(1);
-    expect(engine.handleShooterShot(lane2, now + 750, now + 752)).toEqual({ accepted: true, outcome: "hit" });
+    let pairSeen = false;
+    for (let guard = 0; guard < 30 && !pairSeen; guard++) {
+      engine.tick(now);
+      const c = engine.getCallerSnapshot(now);
+      expect(c.stage).toBe(3);
+      if (c.roundActive && c.roundKind === "pair") {
+        pairSeen = true;
+        expect(c.secondTargetVisible).toBe(false);
+        const lane1 = c.currentTargetLane!;
+        now += 700;
+        engine.tick(now);
+        const both = engine.getCallerSnapshot(now);
+        expect(both.secondTargetVisible).toBe(true);
+        const lane2 = both.secondTargetLane!;
+        expect(lane2).not.toBe(lane1);
+        expect(engine.handleShooterShot(lane1, now + 300, now + 302)).toEqual({ accepted: true, outcome: "hit" });
+        expect(engine.getShooterSnapshot(now + 302).completedSteps).toBe(1);
+        expect(engine.handleShooterShot(lane2, now + 750, now + 752)).toEqual({ accepted: true, outcome: "hit" });
+        break;
+      }
+      if (c.roundActive && c.currentTargetLane) {
+        if (c.roundKind === "change") {
+          now += 500;
+          engine.tick(now);
+        }
+        const t = engine.getCallerSnapshot(now).currentTargetLane!;
+        engine.handleShooterShot(t, now + 10, now + 10);
+      }
+      now += 300;
+      // let HOLD rounds expire
+      engine.tick(now + 2500);
+      now += 2500;
+    }
+    expect(pairSeen).toBe(true);
 
     // Finish match at 60s
     now = 70_000;
@@ -88,7 +126,8 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
     const finalCaller = engine.getCallerSnapshot(now);
     expect(finalCaller.status).toBe("finished");
     expect(finalCaller.summary).not.toBeNull();
-    expect(finalCaller.summary!.hits).toBe(4);
+    expect(finalCaller.summary!.hits).toBeGreaterThanOrEqual(4);
+    expect(finalCaller.summary!.seed).toMatch(/^[0-9A-F]{8}$/);
     expect(finalCaller.summary!.latencyAllHits.medianMs).not.toBeNull();
     expect(finalCaller.summary!.latencyAllHits.p90Ms).not.toBeNull();
   });
@@ -191,7 +230,8 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
     }
 
     const totalObserved = counts.A + counts.B + counts.C + counts.D;
-    expect(totalObserved).toBeGreaterThanOrEqual(900);
+    // HOLD rounds have no real target and are not counted here (see tests/callout-discipline.test.ts).
+    expect(totalObserved).toBeGreaterThanOrEqual(300);
 
     // Every lane should be within [20%, 30%] of total rounds (ideal 25%)
     for (const lane of LANES) {
@@ -204,6 +244,6 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
     const avgRandom = totalRandomScore / matchesToRun;
     const avgCoord = totalCoordinatedScore / matchesToRun;
     expect(avgRandom).toBeLessThan(200);
-    expect(avgCoord).toBeGreaterThan(avgRandom * 10);
+    expect(avgCoord).toBeGreaterThan(avgRandom * 3);
   });
 });

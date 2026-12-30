@@ -32,10 +32,11 @@ describe("CALLOUT shapes, playtest gating, duration label, export privacy, reloa
     }
   });
 
-  it("keeps shape positions fixed in Stages 1–2 and swaps them each Stage 3 round", () => {
+  it("keeps shape positions fixed in Stages 1–2 and, with the swapped-shapes variant, swaps them each Stage 3 round", () => {
     const engine = new CalloutEngine({
       config: { matchDurationSec: 60, stage1EndSec: 20, stage2EndSec: 40, interRoundGapMs: 100, roundTimeoutMs: 3000 },
       rng: makeLcg(99),
+      forceVariants: ["swapped"],
     });
     let now = 1000;
     engine.setPeerConnected(true, now);

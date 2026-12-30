@@ -320,7 +320,7 @@ function renderTurnLog(summary: CalloutMatchSummary | null): void {
       <tr>
         <td>#${t.roundNumber}</td>
         <td>S${t.stage} (${t.stepIndex})</td>
-        <td>${shapeName(t.expectedLane)}</td>
+        <td>${t.expectedLane ? shapeName(t.expectedLane) : "HOLD"}</td>
         <td>${t.shotLane ? shapeName(t.shotLane) : "--"}</td>
         <td>${t.outcome.toUpperCase()}</td>
         <td>${fmtMs(t.latencyMs)}</td>

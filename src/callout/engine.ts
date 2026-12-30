@@ -1,4 +1,14 @@
 import { DEFAULT_CALLOUT_CONFIG, normalizeCalloutConfig } from "./config";
+import {
+  VARIANT_LABELS,
+  buildMatchPlan,
+  freshSeed,
+  type FinalVariant,
+  type MatchPlan,
+  type PlanPhase,
+  type PlannedRound,
+  type RoundKind,
+} from "./seed";
 import { computeTurnLatencyStats } from "./latency";
 import {
   LANES,
@@ -11,6 +21,9 @@ import {
   type CalloutStatus,
   type LaneId,
   type LatencyTurnRecord,
+  type PairTier,
+  type PracticePublicState,
+  type PracticeStep,
   type ShooterLaneVisualState,
   type ShooterPublicLane,
   type ShooterPublicState,
@@ -22,11 +35,60 @@ export const CALLOUT_SCORING = {
   MAX_STREAK_BONUS_LEVEL: 5,
   STAGE3_PAIR_BONUS: 50,
   WRONG_PENALTY: 150,
+  /** HOLD round: firing when there is no real target. */
+  HOLD_PENALTY: 300,
+  /** HOLD round: letting the round pass without firing. */
+  HOLD_BONUS: 50,
+  /** Change-of-mind: shooting the decoy that was shown first. */
+  CHANGE_DECOY_PENALTY: 200,
 } as const;
+
+/** Change-of-mind rounds: the decoy is shown as real for this long, then the real target switches. */
+export const CHANGE_OF_MIND_SWITCH_MS = 500;
+export const PRACTICE_SKIP_KEY = "S" as const;
+export const PRACTICE_ROUNDS = 2;
+
+export const CALLER_ROLE_LINE =
+  "Only you can see the real target. Say its name out loud. You cannot shoot.";
+export const SHOOTER_ROLE_LINE = "You cannot see the real target. Listen, then press 1–4.";
+
+/** Tier thresholds on the pair score (tuned from the 1,000-round simulation, see scripts/simulate-callout.ts). */
+export const TIER_THRESHOLDS: ReadonlyArray<{ tier: PairTier; minScore: number }> = [
+  { tier: "ACE", minScore: 3600 },
+  { tier: "GOLD", minScore: 2600 },
+  { tier: "SILVER", minScore: 1700 },
+  { tier: "BRONZE", minScore: 900 },
+  { tier: "ROOKIE", minScore: 0 },
+];
+
+export function tierForScore(score: number): PairTier {
+  for (const t of TIER_THRESHOLDS) {
+    if (score >= t.minScore) return t.tier;
+  }
+  return "ROOKIE";
+}
+
+/** Pace: round timeout and gap shrink linearly over the match (pace speeds up over the 60 s). */
+export const PACE = {
+  timeoutStartMs: 2400,
+  timeoutEndMs: 1500,
+  holdTimeoutStartMs: 2000,
+  holdTimeoutEndMs: 1400,
+  gapStartMs: 140,
+  gapEndMs: 60,
+} as const;
+
+function lerp(a: number, b: number, f: number): number {
+  return Math.round(a + (b - a) * Math.max(0, Math.min(1, f)));
+}
 
 export interface CalloutEngineOptions {
   config?: Partial<CalloutConfig>;
   rng?: () => number;
+  /** Fixed seed for tests/simulation; otherwise a fresh CSPRNG seed per match. */
+  seed?: number;
+  /** Test hook: fix the two final-stretch variants. */
+  forceVariants?: FinalVariant[];
 }
 
 function defaultCryptoRng(): number {
@@ -39,9 +101,9 @@ function defaultCryptoRng(): number {
 }
 
 function stageTitleFor(stage: CalloutStage): string {
-  if (stage === 1) return "STAGE 1 · CALL THE LANE";
-  if (stage === 2) return "STAGE 2 · MID-ROUND LANE SHIFT";
-  return "STAGE 3 · TWO TARGETS IN ORDER";
+  if (stage === 1) return "STAGE 1 · CALL · HOLD · CORRECT";
+  if (stage === 2) return "STAGE 2 · FASTER · HOLD · CHANGE OF MIND";
+  return "STAGE 3 · FINAL STRETCH";
 }
 
 function makeMatchId(nowMs: number, rng: () => number): string {
@@ -77,7 +139,6 @@ export class CalloutEngine {
   private completedSteps = 0;
   private previousLane: LaneId | null = null;
   private shiftedCount = 0;
-  private nextShiftAtMs: number | null = null;
   private secondTargetUnlockAtMs: number | null = null;
   private activeAnswerShownAtMs = 0;
 
@@ -109,7 +170,30 @@ export class CalloutEngine {
   private summary: CalloutMatchSummary | null = null;
   private finishedAtMs: number | null = null;
 
+  // Discipline rework state
+  private fixedSeed: number | null;
+  private injectedRng = false;
+  private forcedVariants: FinalVariant[] | null;
+  private plan: MatchPlan | null = null;
+  private phaseCursor: Record<PlanPhase, number> = { opening: 0, middle: 0, final: 0 };
+  private roundKind: RoundKind = "normal";
+  private roundDecoy: LaneId | null = null;
+  private changeSwitched = false;
+  private changeSwitchAtMs: number | null = null;
+  private hiddenLane: LaneId | null = null;
+  private holdOk = 0;
+  private holdFails = 0;
+  private changeRounds = 0;
+  private practiceStep: PracticeStep = "roles";
+  private practiceCleared = 0;
+  private practiceAttempts = 0;
+  private practiceTarget: LaneId = "A";
+  private pausedFrom: CalloutStatus | null = null;
+
   constructor(options?: CalloutEngineOptions) {
+    this.fixedSeed = options?.seed ?? null;
+    this.injectedRng = options?.rng !== undefined;
+    this.forcedVariants = options?.forceVariants ? [...options.forceVariants] : null;
     this.config = normalizeCalloutConfig(options?.config ?? DEFAULT_CALLOUT_CONFIG);
     this.rng = options?.rng ?? defaultCryptoRng;
   }
@@ -133,13 +217,13 @@ export class CalloutEngine {
 
   handleDisconnect(reason: string, nowMs: number): void {
     this.peerConnected = false;
-    if (this.status === "playing") {
+    if (this.status === "playing" || this.status === "practice") {
+      this.pausedFrom = this.status;
       this.status = "disconnected";
       this.pausedAtMs = nowMs;
       this.roundActive = false;
       this.targetSequence = [];
       this.completedSteps = 0;
-      this.nextShiftAtMs = null;
       this.secondTargetUnlockAtMs = null;
       this.nextRoundAtMs = null;
       this.resetLaneVisuals();
@@ -153,22 +237,33 @@ export class CalloutEngine {
   handleReconnect(nowMs: number): void {
     this.peerConnected = true;
     if (this.status === "disconnected") {
-      if (this.pausedAtMs !== null) {
+      const back: CalloutStatus = this.pausedFrom ?? "playing";
+      if (this.pausedAtMs !== null && back === "playing") {
         const pausedDuration = Math.max(0, nowMs - this.pausedAtMs);
         this.matchStartedAtMs += pausedDuration;
         this.matchEndsAtMs += pausedDuration;
       }
       this.pausedAtMs = null;
+      this.pausedFrom = null;
       this.disconnectReason = null;
-      this.status = "playing";
+      this.status = back;
       this.lastFeedback = "NONE";
-      this.nextRoundAtMs = nowMs + this.config.interRoundGapMs;
+      if (back === "practice") {
+        if (this.practiceStep !== "roles") this.startPracticeRound(nowMs);
+      } else {
+        this.nextRoundAtMs = nowMs + this.currentGapMs(nowMs);
+      }
     } else {
       this.disconnectReason = null;
     }
   }
 
-  startMatch(nowMs: number, pairName?: string): boolean {
+  /**
+   * With { practice: true } starts the pre-match practice; otherwise the scored match directly.
+   * Practice: role lines + two unscored practice rounds; the match begins only after both are cleared
+   * with a correct shot, or when a returning player skips with S.
+   */
+  startMatch(nowMs: number, pairName?: string, options?: { practice?: boolean }): boolean {
     if (!this.peerConnected) {
       this.disconnectReason = "Connect the Shooter screen before starting a match.";
       return false;
@@ -177,9 +272,77 @@ export class CalloutEngine {
     const cleanedPair = (pairName ?? this.pairName).trim().slice(0, 32) || "DUO #1";
     this.pairName = cleanedPair;
     this.matchId = makeMatchId(nowMs, this.rng);
-    this.status = "playing";
     this.disconnectReason = null;
+    this.summary = null;
+    this.finishedAtMs = null;
+    this.pausedFrom = null;
 
+    if (options?.practice === true) {
+      this.status = "practice";
+      this.plan = null;
+      this.roundNumber = 0;
+      this.practiceCleared = 0;
+      this.practiceAttempts = 0;
+      this.practiceStep = "roles";
+      this.score = 0;
+      this.streak = 0;
+      this.longestStreak = 0;
+      this.hits = 0;
+      this.wrongShots = 0;
+      this.timeouts = 0;
+      this.holdOk = 0;
+      this.holdFails = 0;
+      this.changeRounds = 0;
+      this.lastLatencyMs = null;
+      this.turns = [];
+      this.lastFeedback = "NONE";
+      this.roundActive = false;
+      this.nextRoundAtMs = null;
+      this.targetSequence = [];
+      this.resetLaneVisuals();
+      this.positionLanes = [...LANES];
+      this.roundKind = "normal";
+      this.hiddenLane = null;
+      return true;
+    }
+    this.beginScoredMatch(nowMs);
+    return true;
+  }
+
+  /** Role lines acknowledged (either screen pressed a key / the Caller pressed Continue). */
+  continuePractice(nowMs: number): boolean {
+    if (this.status !== "practice" || this.practiceStep !== "roles") return false;
+    this.practiceStep = "round1";
+    this.startPracticeRound(nowMs);
+    return true;
+  }
+
+  /** Returning player skips practice with one key (S). */
+  skipPractice(nowMs: number): boolean {
+    if (this.status !== "practice") return false;
+    this.practiceStep = "done";
+    this.beginScoredMatch(nowMs);
+    return true;
+  }
+
+  private startPracticeRound(nowMs: number): void {
+    this.roundNumber = this.practiceCleared + 1;
+    this.roundActive = true;
+    this.roundStage = 1;
+    this.roundKind = "normal";
+    this.completedSteps = 0;
+    this.hiddenLane = null;
+    this.positionLanes = [...LANES];
+    this.practiceTarget = this.pickRandomTargetLane(this.practiceCleared > 0 ? this.practiceTarget : undefined);
+    this.targetSequence = [this.practiceTarget];
+    this.activeAnswerShownAtMs = nowMs;
+    this.roundTimeoutAtMs = Number.POSITIVE_INFINITY;
+    this.nextRoundAtMs = null;
+    this.resetLaneVisuals();
+  }
+
+  private beginScoredMatch(nowMs: number): void {
+    this.status = "playing";
     this.matchStartedAtMs = nowMs;
     this.matchStartedIso = new Date(nowMs).toISOString();
     this.pausedAtMs = null;
@@ -194,7 +357,6 @@ export class CalloutEngine {
     this.previousLane = null;
     this.shiftedCount = 0;
     this.shiftPulseSeq = 0;
-    this.nextShiftAtMs = null;
     this.secondTargetUnlockAtMs = null;
     this.nextRoundAtMs = null;
 
@@ -209,9 +371,15 @@ export class CalloutEngine {
     this.summary = null;
     this.lastFeedback = "NONE";
     this.resetLaneVisuals();
+    this.holdOk = 0;
+    this.holdFails = 0;
+    this.changeRounds = 0;
+    const seed = this.fixedSeed ?? (this.injectedRng ? Math.floor(this.rng() * 4294967296) >>> 0 : freshSeed());
+    this.plan = buildMatchPlan(seed);
+    if (this.forcedVariants) this.plan = buildMatchPlan(seed, this.forcedVariants);
+    this.phaseCursor = { opening: 0, middle: 0, final: 0 };
 
     this.startNextRound(nowMs);
-    return true;
   }
 
   resetToWaiting(): void {
@@ -222,7 +390,6 @@ export class CalloutEngine {
     this.completedSteps = 0;
     this.previousLane = null;
     this.shiftedCount = 0;
-    this.nextShiftAtMs = null;
     this.secondTargetUnlockAtMs = null;
     this.nextRoundAtMs = null;
     this.pausedAtMs = null;
@@ -254,6 +421,14 @@ export class CalloutEngine {
       return;
     }
 
+    if (this.status === "practice") {
+      if (!this.roundActive && this.nextRoundAtMs !== null && nowMs >= this.nextRoundAtMs) {
+        this.nextRoundAtMs = null;
+        this.startPracticeRound(nowMs);
+      }
+      return;
+    }
+
     if (this.status !== "playing") return;
 
     if (nowMs >= this.matchEndsAtMs) {
@@ -268,16 +443,17 @@ export class CalloutEngine {
       return;
     }
 
-    // Stage 2: periodic mid-round lane shift based on laneChangeCadenceMs
-    if (this.roundStage === 2 && this.nextShiftAtMs !== null && nowMs >= this.nextShiftAtMs) {
-      const current = this.targetSequence[0];
-      const nextLane = this.pickRandomTargetLane(current);
-      this.previousLane = current;
-      this.targetSequence[0] = nextLane;
+    // Change-of-mind: the decoy is shown first; after 0.5 s the real target switches.
+    if (
+      this.roundKind === "change" &&
+      !this.changeSwitched &&
+      this.changeSwitchAtMs !== null &&
+      nowMs >= this.changeSwitchAtMs
+    ) {
+      this.changeSwitched = true;
       this.shiftedCount += 1;
       this.shiftPulseSeq += 1;
-      this.activeAnswerShownAtMs = nowMs;
-      this.nextShiftAtMs = nowMs + this.config.laneChangeCadenceMs;
+      this.activeAnswerShownAtMs = this.changeSwitchAtMs;
     }
 
     // Stage 3: unlock target #2 once targetSpacingMs has elapsed
@@ -293,6 +469,33 @@ export class CalloutEngine {
 
     // Round timeout
     if (nowMs >= this.roundTimeoutAtMs) {
+      if (this.roundKind === "hold") {
+        // HOLD round survived without a shot: reward discipline.
+        this.holdOk += 1;
+        this.streak += 1;
+        if (this.streak > this.longestStreak) this.longestStreak = this.streak;
+        this.score += CALLOUT_SCORING.HOLD_BONUS;
+        this.turns.push({
+          roundNumber: this.roundNumber,
+          stage: this.roundStage,
+          stepIndex: 1,
+          shiftedCount: 0,
+          callerShownAtMs: this.activeAnswerShownAtMs,
+          shooterPressedAtMs: null,
+          callerReceivedAtMs: null,
+          latencyMs: null,
+          transportDelayMs: null,
+          outcome: "hold_ok",
+          expectedLane: null,
+          shotLane: null,
+          pointsDelta: CALLOUT_SCORING.HOLD_BONUS,
+          kind: "hold",
+        });
+        this.roundActive = false;
+        this.lastFeedback = "HOLD_OK";
+        this.nextRoundAtMs = nowMs + this.currentGapMs(nowMs);
+        return;
+      }
       const expectedLane = this.targetSequence[this.completedSteps] ?? this.targetSequence[0];
       if (expectedLane) {
         this.turns.push({
@@ -315,7 +518,7 @@ export class CalloutEngine {
       this.streak = 0;
       this.roundActive = false;
       this.lastFeedback = "TIMEOUT";
-      this.nextRoundAtMs = nowMs + this.config.interRoundGapMs;
+      this.nextRoundAtMs = nowMs + this.currentGapMs(nowMs);
     }
   }
 
@@ -326,6 +529,9 @@ export class CalloutEngine {
     shotMatchId?: string,
     shotRoundNumber?: number
   ): { accepted: boolean; outcome?: "hit" | "wrong" } {
+    if (this.status === "practice") {
+      return this.handlePracticeShot(lane, callerReceivedAtMs, shotMatchId, shotRoundNumber);
+    }
     if (this.status !== "playing" || !this.roundActive) {
       return { accepted: false };
     }
@@ -342,6 +548,41 @@ export class CalloutEngine {
       return { accepted: false };
     }
 
+    const effectivePressMs0 =
+      shooterPressedAtMs >= this.activeAnswerShownAtMs ? shooterPressedAtMs : callerReceivedAtMs;
+    const latencyMs0 = Math.max(0, Math.round(effectivePressMs0 - this.activeAnswerShownAtMs));
+
+    if (this.roundKind === "hold") {
+      // HOLD round: there is no real target. Any shot is a heavy penalty.
+      const prev = this.score;
+      this.score = Math.max(0, this.score - CALLOUT_SCORING.HOLD_PENALTY);
+      this.streak = 0;
+      this.wrongShots += 1;
+      this.holdFails += 1;
+      this.laneVisuals[lane] = "wrong";
+      this.lastLatencyMs = latencyMs0;
+      this.turns.push({
+        roundNumber: this.roundNumber,
+        stage: this.roundStage,
+        stepIndex: 1,
+        shiftedCount: 0,
+        callerShownAtMs: this.activeAnswerShownAtMs,
+        shooterPressedAtMs,
+        callerReceivedAtMs,
+        latencyMs: latencyMs0,
+        transportDelayMs: Math.max(0, Math.round(callerReceivedAtMs - shooterPressedAtMs)),
+        outcome: "hold_fail",
+        expectedLane: null,
+        shotLane: lane,
+        pointsDelta: this.score - prev,
+        kind: "hold",
+      });
+      this.roundActive = false;
+      this.lastFeedback = "HOLD_FAIL";
+      this.nextRoundAtMs = callerReceivedAtMs + this.currentGapMs(callerReceivedAtMs);
+      return { accepted: true, outcome: "wrong" };
+    }
+
     const expectedLane = this.targetSequence[this.completedSteps];
     if (!expectedLane) {
       return { accepted: false };
@@ -349,9 +590,9 @@ export class CalloutEngine {
 
     const stepIndex: 1 | 2 = this.completedSteps === 0 ? 1 : 2;
 
-    // In Stage 3, if Shooter already hit #1 and #2 has not unlocked yet, ignore until unlocked
+    // Pair rounds: if Shooter already hit #1 and #2 has not unlocked yet, ignore until unlocked
     if (
-      this.roundStage === 3 &&
+      this.roundKind === "pair" &&
       stepIndex === 2 &&
       this.secondTargetUnlockAtMs !== null &&
       callerReceivedAtMs < this.secondTargetUnlockAtMs
@@ -374,7 +615,7 @@ export class CalloutEngine {
       const streakLevel = Math.min(this.streak - 1, CALLOUT_SCORING.MAX_STREAK_BONUS_LEVEL);
       let pointsDelta = CALLOUT_SCORING.HIT_BASE + streakLevel * CALLOUT_SCORING.STREAK_STEP;
       const isFinalStep = this.completedSteps + 1 >= this.targetSequence.length;
-      if (this.roundStage === 3 && isFinalStep) {
+      if (this.roundKind === "pair" && isFinalStep) {
         pointsDelta += CALLOUT_SCORING.STAGE3_PAIR_BONUS;
       }
 
@@ -397,13 +638,14 @@ export class CalloutEngine {
         expectedLane,
         shotLane: lane,
         pointsDelta,
+        kind: this.roundKind,
       });
 
       this.completedSteps += 1;
       if (isFinalStep) {
         this.roundActive = false;
         this.lastFeedback = "HIT";
-        this.nextRoundAtMs = callerReceivedAtMs + this.config.interRoundGapMs;
+        this.nextRoundAtMs = callerReceivedAtMs + this.currentGapMs(callerReceivedAtMs);
       } else {
         this.lastFeedback = "STEP_1_OK";
         // For step #2 in Stage 3, start measuring latency from when #2 is active
@@ -413,9 +655,14 @@ export class CalloutEngine {
       return { accepted: true, outcome: "hit" };
     }
 
-    // Wrong lane shot: lose points and reset streak, end round immediately
+    // Wrong lane shot: lose points and reset streak, end round immediately.
+    // Change-of-mind: shooting the decoy that was called first costs more.
+    const shotDecoy = this.roundKind === "change" && this.roundDecoy !== null && lane === this.roundDecoy;
     const prevScore = this.score;
-    this.score = Math.max(0, this.score - CALLOUT_SCORING.WRONG_PENALTY);
+    this.score = Math.max(
+      0,
+      this.score - (shotDecoy ? CALLOUT_SCORING.CHANGE_DECOY_PENALTY : CALLOUT_SCORING.WRONG_PENALTY)
+    );
     const pointsDelta = this.score - prevScore;
     this.streak = 0;
     this.wrongShots += 1;
@@ -435,11 +682,56 @@ export class CalloutEngine {
       expectedLane,
       shotLane: lane,
       pointsDelta,
+      kind: this.roundKind,
     });
 
     this.roundActive = false;
     this.lastFeedback = "WRONG";
-    this.nextRoundAtMs = callerReceivedAtMs + this.config.interRoundGapMs;
+    this.nextRoundAtMs = callerReceivedAtMs + this.currentGapMs(callerReceivedAtMs);
+    return { accepted: true, outcome: "wrong" };
+  }
+
+  private handlePracticeShot(
+    lane: LaneId,
+    callerReceivedAtMs: number,
+    shotMatchId?: string,
+    shotRoundNumber?: number
+  ): { accepted: boolean; outcome?: "hit" | "wrong" } {
+    if (!this.roundActive || this.practiceStep === "roles" || this.practiceStep === "done") {
+      return { accepted: false };
+    }
+    if (shotMatchId && shotMatchId !== this.matchId) return { accepted: false };
+    if (shotRoundNumber !== undefined && shotRoundNumber !== this.roundNumber) return { accepted: false };
+    this.practiceAttempts += 1;
+    if (lane === this.practiceTarget) {
+      this.practiceCleared += 1;
+      this.laneVisuals[lane] = "hit";
+      this.roundActive = false;
+      this.lastFeedback = "PRACTICE_OK";
+      if (this.practiceCleared >= PRACTICE_ROUNDS) {
+        this.practiceStep = "done";
+        const delay = 600;
+        this.beginScoredMatch(callerReceivedAtMs);
+        // Hold the first scored round briefly so the "PRACTICE DONE" flash is visible.
+        this.matchStartedAtMs += delay;
+        this.matchEndsAtMs += delay;
+        this.roundActive = false;
+        this.roundNumber = 0;
+        this.nextRoundAtMs = this.matchStartedAtMs;
+        this.targetSequence = [];
+        this.resetLaneVisuals();
+      } else {
+        this.practiceStep = "round2";
+        this.nextRoundAtMs = callerReceivedAtMs + 500;
+      }
+      return { accepted: true, outcome: "hit" };
+    }
+    // Wrong practice shot: unscored, repeat the same practice round.
+    this.laneVisuals[lane] = "wrong";
+    this.roundActive = false;
+    this.lastFeedback = "PRACTICE_RETRY";
+    this.nextRoundAtMs = callerReceivedAtMs + 700;
+    // keep the same target on retry
     return { accepted: true, outcome: "wrong" };
   }
 
@@ -452,7 +744,8 @@ export class CalloutEngine {
   }
 
   getTimeLeftMs(nowMs: number): number {
-    if (this.status === "waiting") return this.config.matchDurationSec * 1000;
+    if (this.status === "waiting" || this.status === "practice") return this.config.matchDurationSec * 1000;
+    if (this.status === "playing" && nowMs < this.matchStartedAtMs) return this.config.matchDurationSec * 1000;
     if (this.status === "finished") return 0;
     if (this.status === "disconnected" && this.pausedAtMs !== null) {
       return Math.max(0, this.matchEndsAtMs - this.pausedAtMs);
@@ -467,12 +760,14 @@ export class CalloutEngine {
   getShooterSnapshot(nowMs: number): ShooterPublicState {
     const totalShots = this.hits + this.wrongShots;
     const wrongShotRatePct = totalShots > 0 ? Math.round((this.wrongShots / totalShots) * 1000) / 10 : 0;
-    const stage = this.roundActive ? this.roundStage : this.getStageForTime(nowMs);
+    const inPractice = this.status === "practice";
+    const stage = this.roundActive && !inPractice ? this.roundStage : this.getStageForTime(nowMs);
     const lanes: ShooterPublicLane[] = this.positionLanes.map((lane) => ({
       lane,
       shape: LANE_SHAPES[lane],
-      active: this.roundActive && this.status === "playing",
+      active: this.roundActive && (this.status === "playing" || inPractice),
       visualState: this.laneVisuals[lane],
+      hidden: !inPractice && this.roundActive && this.hiddenLane === lane,
     }));
 
     let autoResetRemainingSec: number | null = null;
@@ -493,7 +788,7 @@ export class CalloutEngine {
       roundNumber: this.roundNumber,
       roundActive: this.roundActive && this.status === "playing",
       shiftPulseSeq: this.shiftPulseSeq,
-      requiredSteps: this.roundStage === 3 ? 2 : 1,
+      requiredSteps: this.roundKind === "pair" && !inPractice ? 2 : 1,
       completedSteps: this.completedSteps,
       lanes,
       score: this.score,
@@ -504,8 +799,17 @@ export class CalloutEngine {
       wrongShotRatePct,
       lastFeedback: this.lastFeedback,
       disconnectReason: this.disconnectReason,
+      practice: this.practicePublic(),
+      lastCallToShotMs: this.lastLatencyMs,
+      finalStretchLabel: this.finalStretchLabel(nowMs),
+      paceLevel: this.status === "playing" ? this.paceLevel(nowMs) : 1,
       summary: this.summary
         ? {
+            seed: this.summary.seed,
+            tier: this.summary.tier,
+            finalVariants: this.summary.finalVariants,
+            holdOk: this.summary.holdOk,
+            holdFails: this.summary.holdFails,
             pairName: this.summary.pairName,
             score: this.summary.score,
             hits: this.summary.hits,
@@ -528,8 +832,10 @@ export class CalloutEngine {
     const totalShots = this.hits + this.wrongShots;
     const wrongShotRatePct = totalShots > 0 ? Math.round((this.wrongShots / totalShots) * 1000) / 10 : 0;
     const stage = this.roundActive ? this.roundStage : this.getStageForTime(nowMs);
+    const callerPractice = this.status === "practice";
     const secondVisible =
-      this.roundStage === 3 &&
+      this.roundKind === "pair" &&
+      !callerPractice &&
       this.targetSequence.length === 2 &&
       (this.secondTargetUnlockAtMs === null || nowMs >= this.secondTargetUnlockAtMs);
 
@@ -537,8 +843,10 @@ export class CalloutEngine {
     const secondLane = this.targetSequence[1] ?? null;
     const currentTargetLane =
       this.roundActive && this.status === "playing"
-        ? this.targetSequence[this.completedSteps] ?? null
-        : null;
+        ? this.callerShownLane()
+        : this.roundActive && callerPractice
+          ? this.practiceTarget
+          : null;
 
     const lanes: CallerLaneView[] = this.positionLanes.map((lane) => {
       let orderBadge: 1 | 2 | null = null;
@@ -546,12 +854,22 @@ export class CalloutEngine {
       let isUpcomingTarget = false;
       let isCleared = false;
 
-      if (this.roundActive && this.status === "playing") {
-        if (lane === firstLane) {
+      if (this.roundActive && callerPractice) {
+        if (lane === this.practiceTarget) {
+          orderBadge = 1;
+          isCurrentTarget = true;
+        }
+      } else if (this.roundActive && this.status === "playing" && this.roundKind !== "hold") {
+        if (this.roundKind === "change" && !this.changeSwitched) {
+          if (lane === this.roundDecoy) {
+            orderBadge = 1;
+            isCurrentTarget = true;
+          }
+        } else if (lane === firstLane) {
           orderBadge = 1;
           isCleared = this.completedSteps >= 1;
           isCurrentTarget = this.completedSteps === 0;
-        } else if (this.roundStage === 3 && lane === secondLane) {
+        } else if (this.roundKind === "pair" && lane === secondLane) {
           if (secondVisible) {
             orderBadge = 2;
             isCleared = this.completedSteps >= 2;
@@ -601,13 +919,72 @@ export class CalloutEngine {
       lastFeedback: this.lastFeedback,
       disconnectReason: this.disconnectReason,
       summary: this.summary,
+      roundKind: callerPractice ? "practice" : this.roundKind,
+      holdActive: this.roundActive && this.status === "playing" && this.roundKind === "hold",
+      changePending:
+        this.roundActive && this.status === "playing" && this.roundKind === "change" && !this.changeSwitched,
+      oneWordOnly:
+        this.status === "playing" &&
+        this.roundStage === 3 &&
+        this.plan !== null &&
+        this.plan.variants.includes("oneWord"),
+      practice: this.practicePublic(),
+      seedHex: this.plan && this.status !== "practice" ? this.plan.seedHex : null,
+      finalVariants: this.plan ? [...this.plan.variants] : [],
+      finalStretchLabel: this.finalStretchLabel(nowMs),
+      lastCallToShotMs: this.lastLatencyMs,
     };
+  }
+
+  private practicePublic(): PracticePublicState | null {
+    if (this.status !== "practice" && !(this.status === "disconnected" && this.pausedFrom === "practice")) {
+      return null;
+    }
+    const idx = this.practiceStep === "round1" ? 1 : this.practiceStep === "round2" ? 2 : 0;
+    return {
+      step: this.practiceStep,
+      roundIndex: idx as 0 | 1 | 2,
+      cleared: this.practiceCleared,
+      skipKey: PRACTICE_SKIP_KEY,
+      attempts: this.practiceAttempts,
+    };
+  }
+
+  private finalStretchLabel(nowMs: number): string | null {
+    if (!this.plan || this.status !== "playing") return null;
+    if (this.getStageForTime(nowMs) !== 3) return null;
+    return this.plan.variants.map((v: FinalVariant) => VARIANT_LABELS[v]).join(" + ");
+  }
+
+  getSeedHex(): string | null {
+    return this.plan ? this.plan.seedHex : null;
+  }
+
+  getPlanForTest(): MatchPlan | null {
+    return this.plan;
+  }
+
+  private phaseForTime(nowMs: number): PlanPhase {
+    const stage = this.getStageForTime(nowMs);
+    return stage === 1 ? "opening" : stage === 2 ? "middle" : "final";
+  }
+
+  private elapsedFraction(nowMs: number): number {
+    const dur = this.config.matchDurationSec * 1000;
+    return dur > 0 ? Math.max(0, Math.min(1, (nowMs - this.matchStartedAtMs) / dur)) : 0;
+  }
+
+  private currentGapMs(nowMs: number): number {
+    return lerp(PACE.gapStartMs, PACE.gapEndMs, this.elapsedFraction(nowMs));
+  }
+
+  paceLevel(nowMs: number): number {
+    return 1 + Math.min(4, Math.floor(this.elapsedFraction(nowMs) * 5));
   }
 
   private startNextRound(nowMs: number): void {
     this.roundNumber += 1;
     this.roundStage = this.getStageForTime(nowMs);
-    this.roundTimeoutAtMs = nowMs + this.config.roundTimeoutMs;
     this.nextRoundAtMs = null;
     this.roundActive = true;
     this.completedSteps = 0;
@@ -615,23 +992,50 @@ export class CalloutEngine {
     this.shiftedCount = 0;
     this.activeAnswerShownAtMs = nowMs;
     this.resetLaneVisuals();
-    this.positionLanes = this.roundStage === 3 ? this.shuffledLanes() : [...LANES];
+    this.changeSwitched = false;
+    this.changeSwitchAtMs = null;
 
-    const firstLane = this.pickRandomTargetLane();
-    if (this.roundStage === 3) {
-      const secondLane = this.pickRandomTargetLane(firstLane);
-      this.targetSequence = [firstLane, secondLane];
-      this.nextShiftAtMs = null;
-      this.secondTargetUnlockAtMs = nowMs + this.config.targetSpacingMs;
-    } else if (this.roundStage === 2) {
-      this.targetSequence = [firstLane];
-      this.nextShiftAtMs = nowMs + this.config.laneChangeCadenceMs;
+    if (!this.plan) {
+      this.plan = buildMatchPlan(this.fixedSeed ?? freshSeed());
+    }
+    const phase = this.phaseForTime(nowMs);
+    const stream = this.plan.streams[phase];
+    const planned: PlannedRound = stream[this.phaseCursor[phase] % stream.length];
+    this.phaseCursor[phase] += 1;
+
+    this.roundKind = planned.kind;
+    this.roundDecoy = planned.decoyFirst;
+    this.positionLanes = [...planned.order];
+    this.hiddenLane = planned.hidden;
+    const f = this.elapsedFraction(nowMs);
+
+    if (planned.kind === "hold") {
+      this.targetSequence = [];
+      this.secondTargetUnlockAtMs = null;
+      this.roundTimeoutAtMs = nowMs + lerp(PACE.holdTimeoutStartMs, PACE.holdTimeoutEndMs, f);
+      return;
+    }
+    this.roundTimeoutAtMs = nowMs + lerp(PACE.timeoutStartMs, PACE.timeoutEndMs, f);
+    if (planned.kind === "pair") {
+      this.targetSequence = [...planned.targets];
+      this.secondTargetUnlockAtMs = nowMs + Math.min(this.config.targetSpacingMs, 300);
+    } else if (planned.kind === "change") {
+      this.changeRounds += 1;
+      this.targetSequence = [...planned.targets];
+      this.previousLane = planned.decoyFirst;
+      this.changeSwitchAtMs = nowMs + CHANGE_OF_MIND_SWITCH_MS;
       this.secondTargetUnlockAtMs = null;
     } else {
-      this.targetSequence = [firstLane];
-      this.nextShiftAtMs = null;
+      this.targetSequence = [...planned.targets];
       this.secondTargetUnlockAtMs = null;
     }
+  }
+
+  /** Lane currently shown to the Caller as the real target (decoy before a change-of-mind switch). */
+  private callerShownLane(): LaneId | null {
+    if (this.roundKind === "hold") return null;
+    if (this.roundKind === "change" && !this.changeSwitched) return this.roundDecoy;
+    return this.targetSequence[this.completedSteps] ?? null;
   }
 
   private finishMatch(nowMs: number): void {
@@ -639,7 +1043,6 @@ export class CalloutEngine {
     this.roundActive = false;
     this.finishedAtMs = nowMs;
     this.targetSequence = [];
-    this.nextShiftAtMs = null;
     this.secondTargetUnlockAtMs = null;
     this.nextRoundAtMs = null;
     this.resetLaneVisuals();
@@ -670,6 +1073,12 @@ export class CalloutEngine {
         3: computeTurnLatencyStats(this.turns, { stage: 3, outcome: "hit" }),
       },
       turns: [...this.turns],
+      seed: this.plan ? this.plan.seedHex : undefined,
+      finalVariants: this.plan ? [...this.plan.variants] : undefined,
+      tier: tierForScore(this.score),
+      holdOk: this.holdOk,
+      holdFails: this.holdFails,
+      changeRounds: this.changeRounds,
     };
   }
 
@@ -679,23 +1088,6 @@ export class CalloutEngine {
     const clamped = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999999, raw)) : 0;
     const idx = Math.floor(clamped * pool.length);
     return pool[idx];
-  }
-
-  /** Fisher-Yates shuffle that is guaranteed to differ from the previous round's order. */
-  private shuffledLanes(): LaneId[] {
-    const prev = this.positionLanes.join("");
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const arr = [...LANES];
-      for (let i = arr.length - 1; i > 0; i--) {
-        const raw = this.rng();
-        const r = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999999, raw)) : 0;
-        const j = Math.floor(r * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      if (arr.join("") !== prev) return arr;
-    }
-    // rng stuck on a repeat: rotate by one as a deterministic fallback
-    return [...this.positionLanes.slice(1), this.positionLanes[0]];
   }
 
   private resetLaneVisuals(): void {

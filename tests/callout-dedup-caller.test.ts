@@ -12,6 +12,8 @@ type Delivery = () => void;
 let queue: Delivery[] = [];
 let storageListeners: Array<(ev: StorageEvent) => void> = [];
 let reverseOrder = false;
+let scoreBefore = 0;
+let hitsBefore = 0;
 
 function pump(): void {
   let n = 0;
@@ -102,7 +104,7 @@ let roomCounter = 0;
 function makePair(mode: Mode, room = `room-${++roomCounter}`): Pair {
   setMode(mode);
   const clock = { now: 1000 };
-  const engine = new CalloutEngine({ rng: () => 0.1 });
+  const engine = new CalloutEngine({ rng: () => 0.1, forceVariants: ["pair"] });
   const decisions: Pair["decisions"] = [];
   const shooterStates: Pair["shooterStates"] = [];
   const caller = new CalloutSyncChannel({
@@ -159,7 +161,28 @@ function gotoStage3(p: Pair): { lane1: LaneId; lane2: LaneId; matchId: string; r
   p.engine.tick(p.clock.now);
   const c = p.engine.getCallerSnapshot(p.clock.now);
   expect(c.stage).toBe(3);
-  expect(c.roundActive).toBe(true);
+  // Final stretch only has pair rounds when the "pair" variant was drawn; advance to one.
+  for (let guard = 0; guard < 40; guard++) {
+    const cur = p.engine.getCallerSnapshot(p.clock.now);
+    if (cur.roundActive && cur.roundKind === "pair" && cur.secondTargetVisible) break;
+    if (cur.roundActive && cur.roundKind !== "pair" && cur.roundKind !== "hold" && cur.currentTargetLane) {
+      if (cur.roundKind === "change" && cur.changePending) {
+        p.clock.now += 500;
+        p.engine.tick(p.clock.now);
+      }
+      const t = p.engine.getCallerSnapshot(p.clock.now).currentTargetLane!;
+      p.engine.handleShooterShot(t, p.clock.now, p.clock.now);
+    }
+    p.clock.now += 400;
+    p.engine.tick(p.clock.now);
+  }
+  const cp = p.engine.getCallerSnapshot(p.clock.now);
+  expect(cp.roundKind).toBe("pair");
+  c.currentTargetLane = cp.currentTargetLane;
+  c.secondTargetLane = cp.secondTargetLane;
+  c.matchId = cp.matchId;
+  c.roundNumber = cp.roundNumber;
+  expect(cp.roundActive).toBe(true);
   p.caller.send({ type: "SHOOTER_STATE", room: p.room, state: p.engine.getShooterSnapshot(p.clock.now), sentAtMs: p.clock.now });
   pump();
   return {
@@ -200,6 +223,8 @@ describe("P1: one gesture is judged at most once", () => {
         const s = gotoStage3(p);
         reverseOrder = reversed;
         p.decisions.length = 0;
+        scoreBefore = p.engine.getCallerSnapshot(p.clock.now).score;
+        hitsBefore = p.engine.getCallerSnapshot(p.clock.now).hits;
         p.shooter.send({
           type: "SHOOTER_SHOT",
           room: p.room,
@@ -212,9 +237,9 @@ describe("P1: one gesture is judged at most once", () => {
         const snap = p.engine.getCallerSnapshot(p.clock.now);
         expect(p.decisions.filter((d) => d.accepted)).toHaveLength(1);
         expect(p.decisions[0]).toEqual({ accepted: true, outcome: "hit" });
-        expect(snap.score).toBe(100);
+        expect(snap.score - scoreBefore).toBe(120);
         expect(snap.wrongShots).toBe(0);
-        expect(snap.hits).toBe(1);
+        expect(snap.hits - hitsBefore).toBe(1);
         closePair(p);
       });
     }
@@ -250,6 +275,7 @@ describe("P1: one gesture is judged at most once", () => {
     const p = makePair("bc");
     const s = gotoStage3(p);
     const received: CalloutSyncMessage[] = [];
+    scoreBefore = p.engine.getCallerSnapshot(p.clock.now).score;
     const tap = new MockBroadcastChannel(`skyblitz_callout_${p.room}`);
     tap.onmessage = (ev) => received.push(ev.data as CalloutSyncMessage);
     p.shooter.send({
@@ -273,7 +299,7 @@ describe("P1: one gesture is judged at most once", () => {
     pump();
     const snap = p.engine.getCallerSnapshot(p.clock.now);
     expect(p.decisions.filter((d) => d.accepted)).toHaveLength(1);
-    expect(snap.score).toBe(100);
+    expect(snap.score - scoreBefore).toBe(120);
     expect(snap.wrongShots).toBe(0);
     tap.close();
     closePair(p);
@@ -282,6 +308,7 @@ describe("P1: one gesture is judged at most once", () => {
   it("still accepts the genuine second target shot after the first step", () => {
     const p = makePair("both");
     const s = gotoStage3(p);
+    hitsBefore = p.engine.getCallerSnapshot(p.clock.now).hits;
     p.shooter.send({
       type: "SHOOTER_SHOT",
       room: p.room,
@@ -302,7 +329,7 @@ describe("P1: one gesture is judged at most once", () => {
     });
     pump();
     const snap = p.engine.getCallerSnapshot(p.clock.now);
-    expect(snap.hits).toBe(2);
+    expect(snap.hits - hitsBefore).toBe(2);
     expect(snap.wrongShots).toBe(0);
     expect(snap.score).toBeGreaterThan(100);
     closePair(p);
@@ -451,9 +478,28 @@ describe("reconnect and new round", () => {
     expect(p.engine.getCallerSnapshot(p.clock.now).score).toBe(100);
     advance(p, 600);
     p.engine.tick(p.clock.now);
-    const c2 = p.engine.getCallerSnapshot(p.clock.now);
+    const c2 = { ...p.engine.getCallerSnapshot(p.clock.now) };
     expect(c2.roundNumber).toBe(c.roundNumber + 1);
     expect(c2.roundActive).toBe(true);
+    // Round 2 of the opening is a HOLD round (no target); let it pass, then shoot the next round.
+    if (c2.roundKind === "hold") {
+      for (let g = 0; g < 12 && !(c2.roundActive && c2.roundKind !== "hold"); g++) {
+        advance(p, 300);
+        p.engine.tick(p.clock.now);
+        Object.assign(c2, p.engine.getCallerSnapshot(p.clock.now));
+      }
+      advance(p, 0);
+      p.engine.tick(p.clock.now);
+      Object.assign(c2, p.engine.getCallerSnapshot(p.clock.now));
+      if (String(c2.roundKind) === "change" && c2.changePending) {
+        advance(p, 500);
+        p.engine.tick(p.clock.now);
+        Object.assign(c2, p.engine.getCallerSnapshot(p.clock.now));
+      }
+    }
+    const hitsBeforeNext = p.engine.getCallerSnapshot(p.clock.now).hits;
+    p.caller.send({ type: "SHOOTER_STATE", room: p.room, state: p.engine.getShooterSnapshot(p.clock.now), sentAtMs: p.clock.now });
+    pump();
     p.caller.send({ type: "SHOOTER_STATE", room: p.room, state: p.engine.getShooterSnapshot(p.clock.now), sentAtMs: p.clock.now });
     pump();
     p.decisions.length = 0;
@@ -467,7 +513,7 @@ describe("reconnect and new round", () => {
     });
     pump();
     expect(p.decisions.filter((d) => d.accepted)).toHaveLength(1);
-    expect(p.engine.getCallerSnapshot(p.clock.now).hits).toBe(2);
+    expect(p.engine.getCallerSnapshot(p.clock.now).hits).toBe(hitsBeforeNext + 1);
     closePair(p);
   });
 });
