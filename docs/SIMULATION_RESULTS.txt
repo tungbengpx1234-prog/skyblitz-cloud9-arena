@@ -1,0 +1,6 @@
+CALLOUT simulation: 40 matches x 60 s per strategy, reaction 700 ms
+correct  avg score/match=9487.5 avg rounds/match=71.4 judged turns=2944 tiers={"ACE":40}
+obvious  avg score/match=1768.3 avg rounds/match=82.2 judged turns=3383 tiers={"GOLD":5,"SILVER":14,"ROOKIE":13,"BRONZE":6,"ACE":2}
+random   avg score/match=218.8 avg rounds/match=73.2 judged turns=2922 tiers={"ROOKIE":39,"BRONZE":1}
+random judged turns across 40 matches: 2922 (target >= 1000 rounds: yes)
+random / correct score ratio = 0.0231; obvious / correct = 0.1864

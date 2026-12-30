@@ -1,0 +1,218 @@
+Style (Proofreading)
+  Identifies and highlights issues with writing style in your text. To view and update your current writing style settings, go to
+  Settings | Editor | Natural Languages | Grammar and Style.
+  Inspection ID: GrazieStyle
+
+  ./src/callout/shapes.ts:5     [STYLE_SUGGESTION] British roots ending with '-our' usually have '-or' in American English
+  ./AI_SHOWCASE.md:11           [STYLE_SUGGESTION] Long sentences (40 words here) are harder to read, according to the research; consider splitting
+
+Unused assignment (JavaScript and TypeScript | Unused symbols)
+  Reports a variable whose value is never used after assignment.
+  Suggests removing the unused variable to shorten the code and to avoid redundant allocations.
+  The following cases are reported:
+  A variable is never read after assignment.
+  The value of a variable is always overwritten with another assignment before the variable is read next time.
+  The initializer of a variable is redundant (for one of the above-mentioned reasons).
+  Inspection ID: JSUnusedAssignment
+
+  ./src/game/engine.ts:248     [WARNING] Variable initializer is redundant
+
+Redundant local variable (JavaScript and TypeScript | Data flow)
+  Reports an unnecessary local variable that does not make
+  a function more comprehensible:
+  a local variable that is immediately returned
+  a local variable that is immediately assigned to another variable and is not used anymore
+  a local variable that always has the same value as another local variable or parameter.
+  Use the checkbox below to have this inspection ignore variables that are immediately
+  returned or thrown.  Some coding styles suggest using such variables for clarity and
+  ease of debugging.
+  Inspection ID: UnnecessaryLocalVariableJS
+
+  ./src/callout/engine.ts:272     [WARNING] <html>Local variable <code><span style="color:#458383;">cleanedPair</span></code> is redundant</html>
+
+Missing associated label (HTML | Accessibility)
+  Reports a form element (input, textarea, or select) without an associated label. Suggests creating a new label. Based on WCAG 2.0: H44.
+  Inspection ID: HtmlFormInputWithoutLabel
+
+  ./index.html:228     [WARNING] Missing associated label
+
+Redundant character escape (RegExp)
+
+  ./tests/callout-shapes.test.ts:125     [WARNING] Redundant character escape <code>\}</code> in RegExp
+  ./tests/callout-shapes.test.ts:126     [WARNING] Redundant character escape <code>\}</code> in RegExp
+
+Unused global symbol (JavaScript and TypeScript | Unused symbols)
+  Reports an unused globally accessible public function, variable, class, or property.
+  Inspection ID: JSUnusedGlobalSymbols
+
+  ./tests/callout-sync.test.ts:18     [WARNING] Unused method postMessage
+  ./tests/callout-sync.test.ts:28     [WARNING] Unused method close
+  ./src/callout/types.ts:16           [WARNING] Unused constant SHAPE_NAMES
+  ./src/game/engine.ts:124            [WARNING] Unused method destroy
+
+Unknown tag (HTML)
+  Reports an unknown HTML tag. Suggests configuring tags that should not be reported.
+  Inspection ID: HtmlUnknownTag
+
+  ./index.html:90      [WARNING] Element div is not allowed here
+  ./index.html:93      [WARNING] Element div is not allowed here
+  ./index.html:94      [WARNING] Element div is not allowed here
+  ./index.html:96      [WARNING] Element div is not allowed here
+  ./index.html:100     [WARNING] Element div is not allowed here
+  ./index.html:103     [WARNING] Element div is not allowed here
+  ./index.html:104     [WARNING] Element div is not allowed here
+  ./index.html:106     [WARNING] Element div is not allowed here
+
+Vulnerable declared dependency (Security)
+  Reports vulnerabilities in Gradle, Maven, NPM, PyPI and Go dependencies declared in your project.
+  A full list of Gradle and Maven dependencies is shown in the Project tool window under External Libraries.
+  Fixing the reported problems helps prevent your software from being compromised by an attacker.
+  To solve a problem, you can update to a version where the vulnerability is fixed (if available) or switch to a dependency that doesn't have the vulnerability.
+  The quick-fixes available may suggest updating to a safe version or visiting the website to learn more about a particular vulnerability.
+  Inspection ID: VulnerableLibrariesLocal
+
+  ./package.json:18     [WEAK WARNING] <html><body> Dependency npm:vitest:3.2.7 is vulnerable , safe version 4.1.11<ul><li><a href="https://www.mend.io/vulnerability-database/CVE-2026-84373?utm_source=Jetbrains">CVE-2026-84373</a> 5.9 Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock </li></ul> Results powered by <a href="https://www.mend.io/jetbrains-lp/?utm_source=JetBrains">Mend.io</a></body> </html>
+
+Field can be readonly (JavaScript and TypeScript | TypeScript)
+  Reports a private field that can be made readonly (for example, if the field is assigned only in the constructor).
+  Inspection ID: TypeScriptFieldCanBeMadeReadonly
+
+  ./src/callout/engine.ts:118     [WEAK WARNING] Field can be readonly
+  ./src/callout/engine.ts:174     [WEAK WARNING] Field can be readonly
+  ./src/callout/engine.ts:175     [WEAK WARNING] Field can be readonly
+  ./src/callout/engine.ts:176     [WEAK WARNING] Field can be readonly
+  ./src/game/engine.ts:44         [WEAK WARNING] Field can be readonly
+
+Non-integer length in pixels (CSS | Probable bugs)
+  Reports a non-integer length in pixels.
+  Example:
+  width: 3.14px
+  Inspection ID: CssNonIntegerLengthInPixels
+
+  ./src/styles.css:264     [WEAK WARNING] Float px values may render differently on different browsers
+  ./src/styles.css:350     [WEAK WARNING] Float px values may render differently on different browsers
+  ./src/styles.css:447     [WEAK WARNING] Float px values may render differently on different browsers
+
+Missing generic font family name (CSS | Probable bugs)
+  Verifies that the font-family property
+  contains a generic font family name as a fallback alternative.
+  Generic font family names are: serif, sans-serif, cursive, fantasy,
+  and monospace.
+  Inspection ID: CssNoGenericFontName
+
+  ./leaderboard.html:33             [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:30      [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:81      [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:160     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:185     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:318     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:370     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:394     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:433     [WARNING] Font property font-family does not have generic default
+  ./index.html:201                  [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:32               [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:89               [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:135              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:227              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:291              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:337              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:353              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:426              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:444              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:452              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:475              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:518              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:547              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:605              [WARNING] Font property font-family does not have generic default
+  ./src/styles.css:666              [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:30      [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:81      [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:160     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:185     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:318     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:370     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:394     [WARNING] Font property font-family does not have generic default
+  ./src/callout/callout.css:433     [WARNING] Font property font-family does not have generic default
+
+Redundant 'if' statement (JavaScript and TypeScript | Control flow issues)
+  Reports an if statement that
+  can be simplified to a single assignment or
+  a return statement.  Example:
+  if(foo())
+  {
+  return true;
+  }
+  else
+  {
+  return false;
+  }
+  After applying the quick-fix the code looks as follows:
+  return foo();
+  Inspection ID: TrivialIfJS
+
+  ./src/callout/sync.ts:140     [WARNING] <code>if</code> statement can be simplified
+
+Signature mismatch (JavaScript and TypeScript | General)
+  Reports a JavaScript call expression where the arguments do not match the signature of the referenced function, including the types of arguments and their number.
+  Also, reports if the overloading function doesn't match the overloaded one in terms of parameters and return types.
+  TypeScript code is ignored.
+  Inspection ID: JSCheckFunctionSignatures
+
+  ./scripts/smoke-callout.mjs:23     [WEAK WARNING] Invalid number of arguments, expected 0
+
+Unresolved reference (JavaScript and TypeScript | General)
+  Reports an unresolved reference in JavaScript code.
+  Inspection ID: JSUnresolvedReference
+
+  ./tests/booth-soak.e2e.mjs:117     [WEAK WARNING] Unresolved variable or type process
+  ./scripts/smoke-callout.mjs:5      [WEAK WARNING] Unresolved variable or type process
+  ./scripts/smoke-callout.mjs:6      [WEAK WARNING] Unresolved variable or type process
+  ./scripts/smoke-callout.mjs:8      [WEAK WARNING] Unresolved variable or type process
+
+Grammar (Proofreading)
+  Reports grammar mistakes in your text. You can configure the inspection in
+  Settings | Editor | Natural Languages | Grammar and Style.
+  Inspection ID: GrazieInspection
+
+  ./.junie/guidelines.md:9          [GRAMMAR_ERROR] This word is normally spelled as one.
+  ./scripts/smoke-callout.mjs:1     [GRAMMAR_ERROR] The standard spelling is 'Vite'
+  ./src/callout/types.ts:200        [GRAMMAR_ERROR] The conjunction "if" requires the past participle 'decoyed'. Or did you mean 'you decoy'?
+
+Duplicated code fragment (General)
+
+  ./src/leaderboard-main.ts:100     [WEAK WARNING] Duplicate code: lines 100-109
+  ./src/main.ts:276                 [WEAK WARNING] Duplicate code: lines 276-285
+
+Unused selector (CSS)
+  Reports a CSS class or an element IDs that appears in selectors but is not used in HTML.
+  Note that complete inspection results are available only when running it via Code | Inspect Code or
+  Code | Analyze Code | Run Inspection by Name.
+  Due to performance reasons, style sheet files are not inspected on the fly.
+  Inspection ID: CssUnusedSymbol
+
+  ./src/callout/callout.css:86      [WARNING] Selector connected is never used
+  ./src/callout/callout.css:86      [WARNING] Selector connected is never used
+  ./src/callout/callout.css:199     [WARNING] Selector wrong is never used
+  ./src/callout/callout.css:199     [WARNING] Selector wrong is never used
+  ./src/callout/callout.css:204     [WARNING] Selector warn is never used
+  ./src/callout/callout.css:204     [WARNING] Selector warn is never used
+  ./src/callout/callout.css:220     [WARNING] Selector visible is never used
+  ./src/callout/callout.css:220     [WARNING] Selector visible is never used
+  ./src/callout/callout.css:274     [WARNING] Selector state-hit is never used
+  ./src/callout/callout.css:274     [WARNING] Selector state-hit is never used
+  ./src/callout/callout.css:279     [WARNING] Selector state-wrong is never used
+  ./src/callout/callout.css:279     [WARNING] Selector state-wrong is never used
+  ./src/callout/callout.css:284     [WARNING] Selector shift-flash is never used
+  ./src/callout/callout.css:284     [WARNING] Selector shift-flash is never used
+  ./src/callout/callout.css:308     [WARNING] Selector caller-cleared is never used
+  ./src/callout/callout.css:308     [WARNING] Selector caller-cleared is never used
+  ./src/callout/callout.css:314     [WARNING] Selector lane-letter is never used
+  ./src/callout/callout.css:314     [WARNING] Selector lane-letter is never used
+  ./src/callout/callout.css:437     [WARNING] Selector caller-role-sentence is never used
+  ./src/callout/callout.css:437     [WARNING] Selector caller-role-sentence is never used
+  ./src/callout/callout.css:437     [WARNING] Selector hero is never used
+  ./src/callout/callout.css:437     [WARNING] Selector hero is never used
+  ./src/callout/callout.css:445     [WARNING] Selector playtest-only is never used
+  ./src/callout/callout.css:445     [WARNING] Selector playtest-only is never used
+  ./src/styles.css:115              [WARNING] Selector timer-urgent is never used
+

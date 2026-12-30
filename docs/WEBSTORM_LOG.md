@@ -24,3 +24,31 @@ Base commit `4e7af09`. All edits below were typed by hand in the WebStorm editor
 | 05:48 | Git tool window → Commit (IDE Git UI) | Commit `a04d360c1eae15c1458067300254dda2f49dcffb` (parent `4e7af09`) on `feat/callout-prototype`: 4 files, `.idea/*` left uncommitted, not pushed. Code analysis flagged 2 warnings on commit. |
 
 | 05:59 | Editor | Follow-up typed in WebStorm: `tests/callout-shapes.test.ts` no longer imports `node:fs`; uses Vite `?raw` imports (`vite/client` reference) so `tsc --noEmit` passes. |
+
+## Discipline rework after Tùng's playtest (issue 15, Claude spec 8204587511)
+
+Branch `feat/callout-rework-discipline-20261230`, base `ea04dfb` (game source inside playtest package `1da041e0…5d39`).
+All times Asia/Saigon (UTC+7), 30/12/2026. Written while working, not reconstructed later.
+
+**Honesty note:** this session had no desktop, so the WebStorm GUI was **not** used. Code was written from the terminal with scripts/patches. The only WebStorm usage here is the **WebStorm 2026.3.2 command-line tools** (`format.sh`, `inspect.sh`). GUI steps are listed at the end for a separate desktop session.
+
+| Time (UTC+7) | Where | Step |
+|---|---|---|
+| 07:29 | terminal (git) | Created branch from `ea04dfb`. Baseline `npx vitest run`: 8 files, 43/43 passed. |
+| 07:30–07:37 | terminal | New `src/callout/seed.ts` (seeded plans, 2-of-5 variants); engine: HOLD, change-of-mind (0.5 s), practice state machine, pace ramp, tiers, seed in summary. Legacy tests adapted to the new round kinds. Commit `72090b6`. |
+| 07:38 | terminal | Pace tuning so rounds per 60 s rise ≥50% vs `ea04dfb`. Commit `0d1dfde`. |
+| 07:39–07:46 | terminal | Practice panels and role lines on Caller/Shooter, skip key S, call-to-shot strip, tier/seed result, leaderboard seed column, 1P practice on `index.html`, new `tests/callout-discipline.test.ts`, `scripts/simulate-callout.ts`, `scripts/measure-rounds.ts`. Commit `249f4df`. |
+| 07:50–07:57 | terminal + headless Chrome | Smoke found the Shooter could not fire during practice (`roundActive` false in the Shooter snapshot). Fixed, plus end badge and hidden practice button. Commit `5951f8e`. 9 files, 62/62 tests passed. |
+| 07:57 | **WebStorm CLI** `format.sh -r -dry` | Project has no code-style file, so every file was skipped ("No style"). Output: `docs/webstorm-rework/format-dry-run-project-style.txt`. |
+| 07:58 | **WebStorm CLI** `format.sh -r -dry -allowDefaults` | With factory defaults all 34 files "Need reformatting" (defaults differ from the repo style, including untouched files). Not applied, to avoid a style-only rewrite. Output: `docs/webstorm-rework/format-dry-run-allow-defaults.txt`. |
+| 07:58–07:59 | **WebStorm CLI** `inspect.sh -e -format plain` | Whole-project inspection, exit 0. Output: `docs/webstorm-rework/inspect-plain.txt`. Flagged unused `buildMatchPlanWithVariants`, `getSeedHex`, `getPlanForTest`, `shooterTraffic`. |
+| 08:00 | terminal | Removed those unused symbols. Commit `ecf83dc`. Re-ran `inspect.sh`: those four findings are gone. 62/62 tests passed, `tsc --noEmit` clean. |
+
+### GUI steps still to do in a desktop WebStorm session
+1. Open `/workspace/skyblitz-callout-15` in WebStorm 2026.3.2 on branch `feat/callout-rework-discipline-20261230`, screenshot the project tree and Git log.
+2. Run Configuration "Vitest Unit Tests" and screenshot the result (expected 9 files, 62/62).
+3. Run Configuration "Production Build" and screenshot.
+4. Code → Inspect Code on the project, screenshot the inspection summary.
+5. Optional: Code → Reformat Code on the changed files with the project style, screenshot.
+6. Git tool window → show the diff of each rework commit, screenshot.
+7. Append the GUI rows to this log with real times.

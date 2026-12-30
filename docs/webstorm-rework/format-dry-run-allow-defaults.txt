@@ -1,0 +1,39 @@
+WebStorm 2026.3.2, build WS-263.9005.87 Formatter
+Checking /workspace/skyblitz-callout-15/src/leaderboard-main.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/main.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/ui-helpers.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/shapes.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/engine.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/pair-leaderboard.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/seed.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/latency.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/config.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/types.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/caller-main.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/callout.css...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/shooter-main.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/callout/sync.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/styles.css...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/game/audio.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/game/engine.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/game/types.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/game/scoring.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/src/game/leaderboard.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/callout-caller.html...Needs reformatting
+Checking /workspace/skyblitz-callout-15/callout-shooter.html...Needs reformatting
+Checking /workspace/skyblitz-callout-15/index.html...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/callout-latency.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/scoring.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/leaderboard.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/callout-sync.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/callout-engine.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/callout-discipline.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/callout-shapes.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/callout-dedup-caller.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/tests/callout-config.test.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/scripts/simulate-callout.ts...Needs reformatting
+Checking /workspace/skyblitz-callout-15/scripts/measure-rounds.ts...Needs reformatting
+
+34 file(s) scanned.
+34 file(s) checked.
+0 file(s) are well formed.

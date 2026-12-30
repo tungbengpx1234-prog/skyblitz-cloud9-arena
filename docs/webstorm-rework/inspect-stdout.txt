@@ -1,0 +1,16 @@
+Starting up WebStorm 2026.3.2 (build WS-263.9005.87)…done.
+Opening project….done.
+Initializing project…Using default project profile
+done.
+.Detected 1 package.json files under the project to install dependencies
+
+Scanning scope…
+
+Analyzing code
+................................................
+Done.
+
+ERROR:  Cannot load description for inspection: Redundant character escape (RegExp).
+        Error message: javax.xml.transform.TransformerException: com.sun.org.apache.xml.internal.utils.WrappedRuntimeException: The element type "p" must be terminated by the matching end-tag "</p>".
+ERROR:  Cannot load description for inspection: Duplicated code fragment (General).
+        Error message: javax.xml.transform.TransformerException: com.sun.org.apache.xml.internal.utils.WrappedRuntimeException: Content is not allowed in prolog.
