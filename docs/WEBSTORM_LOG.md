@@ -110,3 +110,24 @@ Every file edit was made in the WebStorm editor by pasting the full file content
 - This log entry: `docs/WEBSTORM_LOG.md` — prepared as text and pasted into the WebStorm editor.
 
 Each committed file was byte-identical to its prepared version. Commits were made through the WebStorm Commit tool window, excluding `.idea` files. No push.
+
+## Key digits, practice text and press time session 30/12/2026 (UTC+7)
+
+| Commit | Change | Vitest |
+|---|---|---|
+| c558a27 | Judged the 350 ms grace window and the change-of-mind switch by the Shooter press time; dropped presses before the round start or with an invalid time; added press-time tests. | 86/86 passed |
+| 830a925 | Showed the key digit 1-4 on each Shooter card in practice and play, kept inside the card when a shape is hidden; added digit tests. | 89/89 passed |
+| cc2d3b0 | Enlarged the practice role line to 28 px and the practice rule lines to 16 px. | 89/89 passed |
+
+Before each commit, `npx tsc --noEmit`, `npx vitest run` and `npm run build` passed in the WebStorm built-in terminal.
+
+The first commit was applied in full through WebStorm's Git > Patch > Apply Patch using `keys/patches/01-engine.patch`. The remaining file edits were made in the WebStorm editor by pasting the full file contents from the corresponding prepared `keys/steps/` file with Paste Simple (Ctrl+Alt+Shift+V). All of these used automated desktop keyboard and mouse actions; no source code was typed.
+
+- c558a27: `src/callout/engine.ts`, `tests/callout-press-time.test.ts`, `tests/fixtures-same-clock.json` — applied via patch.
+- 830a925: `callout-shooter.html`, `src/callout/shooter-main.ts`, `src/callout/callout.css`, `tests/callout-shapes.test.ts`, `tests/callout-key-digits.test.ts` — pasted.
+- cc2d3b0: `src/callout/callout.css` — pasted.
+- This log entry: `docs/WEBSTORM_LOG.md` — prepared as text and pasted into the WebStorm editor.
+
+Each committed file was byte-identical to its prepared version. Commits were made through the WebStorm Commit tool window, excluding `.idea` files. No push.
+
+WebStorm showed no "Commit contains problems" notification for c558a27. It showed "Commit contains problems" with 1 warning after both 830a925 and cc2d3b0. Code analysis after 830a925 showed `tests/callout-shapes.test.ts` line 130: redundant character escape `\)` in RegExp. Code analysis after cc2d3b0 showed `tests/callout-shapes.test.ts` line 190: redundant character escape `\)` in RegExp. These warnings were left unchanged.
