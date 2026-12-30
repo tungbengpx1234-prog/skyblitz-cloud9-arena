@@ -47,6 +47,8 @@ export const CALLOUT_SCORING = {
 export const CHANGE_OF_MIND_SWITCH_MS = 500;
 export const PRACTICE_SKIP_KEY = "S" as const;
 export const PRACTICE_ROUNDS = 2;
+/** Ignore Shooter presses during this initial part of every scored round, without penalty. */
+export const ROUND_INPUT_GRACE_MS = 350;
 
 export const CALLER_ROLE_LINE =
   "Only you can see the real target. Say its name out loud. You cannot shoot.";
@@ -54,10 +56,10 @@ export const SHOOTER_ROLE_LINE = "You cannot see the real target. Listen, then p
 
 /** Tier thresholds on the pair score (tuned from the 1,000-round simulation, see scripts/simulate-callout.ts). */
 export const TIER_THRESHOLDS: ReadonlyArray<{ tier: PairTier; minScore: number }> = [
-  { tier: "ACE", minScore: 3600 },
-  { tier: "GOLD", minScore: 2600 },
-  { tier: "SILVER", minScore: 1700 },
-  { tier: "BRONZE", minScore: 900 },
+  { tier: "ACE", minScore: 7000 },
+  { tier: "GOLD", minScore: 5500 },
+  { tier: "SILVER", minScore: 4000 },
+  { tier: "BRONZE", minScore: 2000 },
   { tier: "ROOKIE", minScore: 0 },
 ];
 
@@ -70,12 +72,12 @@ export function tierForScore(score: number): PairTier {
 
 /** Pace: round timeout and gap shrink linearly over the match (pace speeds up over the 60 s). */
 export const PACE = {
-  timeoutStartMs: 1500,
-  timeoutEndMs: 950,
-  holdTimeoutStartMs: 850,
-  holdTimeoutEndMs: 650,
-  gapStartMs: 30,
-  gapEndMs: 10,
+  timeoutStartMs: 3000,
+  timeoutEndMs: 1800,
+  holdTimeoutStartMs: 1900,
+  holdTimeoutEndMs: 1500,
+  gapStartMs: 350,
+  gapEndMs: 200,
 } as const;
 
 function lerp(a: number, b: number, f: number): number {
@@ -131,6 +133,7 @@ export class CalloutEngine {
   private roundNumber = 0;
   private roundActive = false;
   private roundStage: CalloutStage = 1;
+  private roundStartedAtMs = 0;
   private roundTimeoutAtMs = 0;
   private nextRoundAtMs: number | null = null;
 
@@ -545,6 +548,10 @@ export class CalloutEngine {
     // Advance any pending shift/timeout up to arrival time before judging
     this.tick(callerReceivedAtMs);
     if (this.status !== "playing" || !this.roundActive) {
+      return { accepted: false };
+    }
+    // Ignore presses in the first 350 ms of each round (late presses from the previous round).
+    if (callerReceivedAtMs - this.roundStartedAtMs < ROUND_INPUT_GRACE_MS) {
       return { accepted: false };
     }
 
@@ -977,6 +984,7 @@ export class CalloutEngine {
     this.roundNumber += 1;
     this.roundStage = this.getStageForTime(nowMs);
     this.nextRoundAtMs = null;
+    this.roundStartedAtMs = nowMs;
     this.roundActive = true;
     this.completedSteps = 0;
     this.previousLane = null;
