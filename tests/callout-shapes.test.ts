@@ -65,6 +65,8 @@ describe("CALLOUT shapes, playtest gating, duration label, export privacy, reloa
     expect(engine.getCallerSnapshot(now).stage).toBe(1);
     expect(orderOf()).toBe("ABCD");
 
+    // The first five rounds always use the opening stream.
+    while (engine.getCallerSnapshot(now).roundNumber < 5) shootThrough();
     now = 1000 + 45_000; // Stage 3
     engine.tick(now);
     expect(engine.getCallerSnapshot(now).stage).toBe(3);

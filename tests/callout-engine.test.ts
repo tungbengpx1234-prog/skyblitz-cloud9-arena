@@ -42,24 +42,29 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
     expect(r1).toEqual({ accepted: true, outcome: "hit" });
     expect(engine.getCallerSnapshot(shotAt + 2).lastLatencyMs).toBe(550);
 
-    // Round 2 is the opening HOLD round: no real target on the Caller screen.
+    // Advance to the early HOLD round: no real target on the Caller screen.
     now = shotAt + 2 + 350;
     engine.tick(now);
+    for (let g = 0; g < 200 && !(engine.getCallerSnapshot(now).roundActive && engine.getCallerSnapshot(now).roundKind === "hold"); g++) {
+      now += 50;
+      engine.tick(now);
+    }
     const hold = engine.getCallerSnapshot(now);
     expect(hold.roundKind).toBe("hold");
     expect(hold.currentTargetLane).toBeNull();
     expect(hold.holdActive).toBe(true);
 
-    // Round 3 is the opening change-of-mind round: decoy first, switch after 500 ms.
-    for (let g = 0; g < 6 && engine.getCallerSnapshot(now).roundKind !== "change"; g++) {
-      now += 1200;
+    // Advance to the early change-of-mind round: decoy first, switch after 500 ms.
+    for (let g = 0; g < 400; g++) {
+      const c = engine.getCallerSnapshot(now);
+      if (c.roundActive && c.roundKind === "change" && c.changePending) break;
+      now += 50;
       engine.tick(now);
     }
     const chg = engine.getCallerSnapshot(now);
     expect(chg.roundKind).toBe("change");
     expect(chg.changePending).toBe(true);
     const decoy = chg.currentTargetLane!;
-    const pulseBefore = engine.getShooterSnapshot(now).shiftPulseSeq;
     now += 500;
     engine.tick(now);
     const switched = engine.getCallerSnapshot(now);
@@ -67,7 +72,7 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
     expect(switched.shiftedCount).toBe(1);
     expect(switched.currentTargetLane).not.toBe(decoy);
     expect(switched.previousLane).toBe(decoy);
-    expect(engine.getShooterSnapshot(now).shiftPulseSeq).toBe(pulseBefore + 1);
+    expect(engine.getShooterSnapshot(now)).not.toHaveProperty("shiftPulseSeq");
     const switchAt = now;
     // No second shift later in the same round.
     engine.tick(now);

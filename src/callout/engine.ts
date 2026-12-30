@@ -117,7 +117,7 @@ function makeMatchId(nowMs: number, rng: () => number): string {
 
 export class CalloutEngine {
   private config: CalloutConfig;
-  private rng: () => number;
+  private readonly rng: () => number;
 
   private matchId = "";
   private pairName = "DUO #1";
@@ -146,7 +146,6 @@ export class CalloutEngine {
   private activeAnswerShownAtMs = 0;
 
   // Public visual state for Shooter (always safe)
-  private shiftPulseSeq = 0;
   private laneVisuals: Record<LaneId, ShooterLaneVisualState> = {
     A: "idle",
     B: "idle",
@@ -174,9 +173,9 @@ export class CalloutEngine {
   private finishedAtMs: number | null = null;
 
   // Discipline rework state
-  private fixedSeed: number | null;
-  private injectedRng = false;
-  private forcedVariants: FinalVariant[] | null;
+  private readonly fixedSeed: number | null;
+  private readonly injectedRng: boolean = false;
+  private readonly forcedVariants: FinalVariant[] | null;
   private plan: MatchPlan | null = null;
   private phaseCursor: Record<PlanPhase, number> = { opening: 0, middle: 0, final: 0 };
   private roundKind: RoundKind = "normal";
@@ -272,8 +271,7 @@ export class CalloutEngine {
       return false;
     }
 
-    const cleanedPair = (pairName ?? this.pairName).trim().slice(0, 32) || "DUO #1";
-    this.pairName = cleanedPair;
+    this.pairName = (pairName ?? this.pairName).trim().slice(0, 32) || "DUO #1";
     this.matchId = makeMatchId(nowMs, this.rng);
     this.disconnectReason = null;
     this.summary = null;
@@ -359,7 +357,6 @@ export class CalloutEngine {
     this.completedSteps = 0;
     this.previousLane = null;
     this.shiftedCount = 0;
-    this.shiftPulseSeq = 0;
     this.secondTargetUnlockAtMs = null;
     this.nextRoundAtMs = null;
 
@@ -455,7 +452,6 @@ export class CalloutEngine {
     ) {
       this.changeSwitched = true;
       this.shiftedCount += 1;
-      this.shiftPulseSeq += 1;
       this.activeAnswerShownAtMs = this.changeSwitchAtMs;
     }
 
@@ -614,7 +610,12 @@ export class CalloutEngine {
     const latencyMs = Math.max(0, Math.round(effectivePressMs - this.activeAnswerShownAtMs));
     const transportDelayMs = Math.max(0, Math.round(callerReceivedAtMs - shooterPressedAtMs));
 
-    if (lane === expectedLane) {
+    // Before the change-of-mind switch, no lane can score or extend the streak.
+    const beforeChange =
+        this.roundKind === "change" &&
+        this.changeSwitchAtMs !== null &&
+        callerReceivedAtMs < this.changeSwitchAtMs;
+    if (lane === expectedLane && !beforeChange) {
       this.streak += 1;
       if (this.streak > this.longestStreak) {
         this.longestStreak = this.streak;
@@ -794,7 +795,6 @@ export class CalloutEngine {
       stageTitle: stageTitleFor(stage),
       roundNumber: this.roundNumber,
       roundActive: this.roundActive && (this.status === "playing" || inPractice),
-      shiftPulseSeq: this.shiftPulseSeq,
       requiredSteps: this.roundKind === "pair" && !inPractice ? 2 : 1,
       completedSteps: this.completedSteps,
       lanes,
@@ -997,7 +997,8 @@ export class CalloutEngine {
     if (!this.plan) {
       this.plan = buildMatchPlan(this.fixedSeed ?? freshSeed());
     }
-    const phase = this.phaseForTime(nowMs);
+    // The first five rounds always come from the opening stream.
+    const phase = this.roundNumber <= 5 ? "opening" : this.phaseForTime(nowMs);
     const stream = this.plan.streams[phase];
     const planned: PlannedRound = stream[this.phaseCursor[phase] % stream.length];
     this.phaseCursor[phase] += 1;

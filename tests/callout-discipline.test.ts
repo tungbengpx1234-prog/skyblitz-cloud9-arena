@@ -162,13 +162,15 @@ describe("change-of-mind rounds", () => {
     void real;
   });
 
-  it("flashes all Shooter lanes identically at the switch", () => {
+  it("shows the switch cue only to the Caller", () => {
     const e = started(9);
     const r = advanceTo(e, (c) => c.roundActive && c.roundKind === "change");
     const before = e.getShooterSnapshot(r.now);
     e.tick(r.now + 500);
     const after = e.getShooterSnapshot(r.now + 500);
-    expect(after.shiftPulseSeq).toBe(before.shiftPulseSeq + 1);
+    expect(before).not.toHaveProperty("shiftPulseSeq");
+    expect(after).not.toHaveProperty("shiftPulseSeq");
+    expect(e.getCallerSnapshot(r.now + 500).shiftedCount).toBe(1);
     expect(after.lanes.map((l) => l.visualState)).toEqual(before.lanes.map((l) => l.visualState));
   });
 });
@@ -351,7 +353,10 @@ describe("tiers and pace", () => {
 
 describe("pace fix 30/12", () => {
   it("ignores a late press from the previous round at the start of a HOLD round", () => {
-    const e = started(5);
+    // Choose a seed whose second round is a HOLD round.
+    let seed = 1;
+    while (buildMatchPlan(seed).streams.opening[1].kind !== "hold") seed++;
+    const e = started(seed);
     const first = e.getCallerSnapshot(1000);
     expect(first.roundKind).toBe("normal");
     expect(e.handleShooterShot(first.currentTargetLane!, 1600, 1600)).toEqual({ accepted: true, outcome: "hit" });
@@ -423,6 +428,108 @@ describe("pace fix 30/12", () => {
     }
     expect(total).toBeGreaterThan(0);
     expect(hits / total).toBeGreaterThanOrEqual(0.9);
+  });
+});
+
+describe("review update 8208514533", () => {
+  function atChange() {
+    const seed = 8;
+    const e = started(seed);
+    const plan = buildMatchPlan(seed).streams.opening;
+    const index = plan.findIndex((r) => r.kind === "change");
+    for (let now = 1000; now < 61000; now++) {
+      e.tick(now);
+      const c = e.getCallerSnapshot(now);
+      if (c.roundActive && c.roundNumber === index + 1) return { e, now, round: plan[index] };
+      if (c.roundActive && c.currentTargetLane && !c.changePending) {
+        e.handleShooterShot(c.currentTargetLane, now, now);
+      }
+    }
+    throw new Error("change-of-mind round not found");
+  }
+
+  it("at 499 ms no change-of-mind key scores; decoy costs 200 and other keys are wrong", () => {
+    for (const choice of ["real", "decoy", "other"] as const) {
+      const { e, now, round } = atChange();
+      const lane =
+          choice === "real"
+              ? round.targets[0]
+              : choice === "decoy"
+                  ? round.decoyFirst!
+                  : LANES.find((l) => l !== round.targets[0] && l !== round.decoyFirst)!;
+      const before = e.getCallerSnapshot(now + 499);
+      expect(before.score).toBeGreaterThanOrEqual(300);
+      expect(before.streak).toBeGreaterThan(0);
+      e.tick(now + 499);
+      expect(e.handleShooterShot(lane, now + 499, now + 499)).toEqual({ accepted: true, outcome: "wrong" });
+      const after = e.getCallerSnapshot(now + 499);
+      const penalty = choice === "decoy" ? 200 : CALLOUT_SCORING.WRONG_PENALTY;
+      expect(after.score).toBe(before.score - penalty);
+      expect(after.streak).toBe(0);
+      expect(after.hits).toBe(before.hits);
+      expect(after.wrongShots).toBe(before.wrongShots + 1);
+    }
+  });
+
+  it("at 500 ms the new target scores and extends the streak", () => {
+    const { e, now, round } = atChange();
+    e.tick(now + 500);
+    const before = e.getCallerSnapshot(now + 500);
+    expect(before.currentTargetLane).toBe(round.targets[0]);
+    expect(e.handleShooterShot(round.targets[0], now + 500, now + 500)).toEqual({ accepted: true, outcome: "hit" });
+    const after = e.getCallerSnapshot(now + 500);
+    expect(after.score).toBeGreaterThan(before.score);
+    expect(after.streak).toBe(before.streak + 1);
+  });
+
+  it("starts normal and places early HOLD and change-of-mind rounds by seed", () => {
+    const layouts = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const e = started(seed);
+      const kinds: string[] = [];
+      for (let now = 1000; now < 61000 && kinds.length < 5; now += 10) {
+        e.tick(now);
+        const c = e.getCallerSnapshot(now);
+        if (c.roundActive && c.roundNumber === kinds.length + 1) kinds.push(c.roundKind);
+      }
+      expect(kinds).toHaveLength(5);
+      expect(kinds[0]).toBe("normal");
+      expect(kinds.slice(1, 5)).toContain("hold");
+      expect(kinds.slice(1, 5)).toContain("change");
+      expect(kinds).toEqual(buildMatchPlan(seed).streams.opening.slice(0, 5).map((r) => r.kind));
+      layouts.add(kinds.join(","));
+    }
+    expect(layouts.size).toBeGreaterThan(1);
+  });
+
+  it("skipping round 2 no longer always gives +50", () => {
+    const deltas = new Set<number>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const e = started(seed);
+      let firstDone = false;
+      let secondStart: number | null = null;
+      let scoreBefore = 0;
+      for (let now = 1000; now < 10000; now += 10) {
+        e.tick(now);
+        const c = e.getCallerSnapshot(now);
+        if (!firstDone && now >= 1400 && c.roundNumber === 1 && c.currentTargetLane) {
+          e.handleShooterShot(c.currentTargetLane, now, now);
+          firstDone = true;
+        }
+        if (secondStart === null && c.roundNumber === 2 && c.roundActive) {
+          secondStart = now;
+          scoreBefore = c.score;
+        }
+        if (secondStart !== null && c.roundNumber === 2 && !c.roundActive) {
+          const delta = c.score - scoreBefore;
+          if (c.roundKind === "hold") expect(delta).toBe(50);
+          else expect(delta).toBe(0);
+          deltas.add(delta);
+          break;
+        }
+      }
+    }
+    expect(deltas).toEqual(new Set([0, 50]));
   });
 });
 
