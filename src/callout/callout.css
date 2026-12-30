@@ -502,3 +502,4 @@ button.lane-block:active:not(:disabled) {
   margin: 8px 0 14px;
 }
 .feedback-badge.hold { background: rgba(250, 204, 21, 0.18); color: #fde047; }
+[hidden] { display: none !important; }

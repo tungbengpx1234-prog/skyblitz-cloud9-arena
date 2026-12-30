@@ -786,7 +786,7 @@ export class CalloutEngine {
       stage,
       stageTitle: stageTitleFor(stage),
       roundNumber: this.roundNumber,
-      roundActive: this.roundActive && this.status === "playing",
+      roundActive: this.roundActive && (this.status === "playing" || inPractice),
       shiftPulseSeq: this.shiftPulseSeq,
       requiredSteps: this.roundKind === "pair" && !inPractice ? 2 : 1,
       completedSteps: this.completedSteps,

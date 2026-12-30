@@ -271,6 +271,9 @@ function broadcastAndRender(nowMs: number): void {
 
   // Callout cue banner
   cueEl.className = "feedback-badge";
+  if (callerState.status === "finished") {
+    cueEl.textContent = `TIER: ${callerState.summary?.tier ?? "ROOKIE"}`;
+  } else
   if (callerState.status === "practice" && callerState.practice?.step === "roles") {
     cueEl.textContent = "PRACTICE";
   } else if (callerState.status === "playing" && callerState.roundActive && callerState.holdActive) {

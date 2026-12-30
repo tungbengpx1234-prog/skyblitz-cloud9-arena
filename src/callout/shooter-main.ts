@@ -1,6 +1,7 @@
 import { parseCalloutConfigFromSearch } from "./config";
 import { CalloutSyncChannel } from "./sync";
 import { renderShapeSlots, shapeName } from "./shapes";
+import { SHOOTER_ROLE_LINE } from "./engine";
 import { LANES, type LaneId, type ShooterPublicState } from "./types";
 
 const params = new URLSearchParams(window.location.search);
@@ -139,7 +140,21 @@ function renderState(): void {
   streakEl.textContent = `${st.streak} (${st.longestStreak})`;
   wrongRateEl.textContent = `${st.wrongShotRatePct.toFixed(1)}%`;
 
-  if (st.status === "waiting") {
+  renderShooterPractice(st);
+  const cs = document.getElementById("shooter-callshot");
+  if (cs) {
+    cs.textContent =
+      st.lastCallToShotMs !== null && st.status !== "waiting"
+        ? `Call-to-shot: ${st.lastCallToShotMs} ms`
+        : "Call-to-shot: -- ms";
+  }
+
+  if (st.status === "practice") {
+    stageEl.textContent =
+      st.practice?.step === "roles"
+        ? "PRACTICE · READ YOUR ROLE"
+        : `PRACTICE · ROUND ${st.practice?.roundIndex ?? 1}/2 · NOT SCORED`;
+  } else if (st.status === "waiting") {
     stageEl.textContent = `READY (${st.pairName}) · WAITING FOR CALLER TO START`;
   } else if (st.status === "disconnected") {
     stageEl.textContent = "PAUSED — CONNECTION LOST";
@@ -147,11 +162,27 @@ function renderState(): void {
     stageEl.textContent = "MATCH FINISHED";
   } else {
     const stepSuffix = st.requiredSteps === 2 ? ` · TARGET ${Math.min(st.completedSteps + 1, 2)}/2` : "";
-    stageEl.textContent = `${st.stageTitle} · ROUND #${st.roundNumber}${stepSuffix}`;
+    const fin = st.finalStretchLabel ? ` · ${st.finalStretchLabel}` : "";
+    stageEl.textContent = `${st.stageTitle} · ROUND #${st.roundNumber}${stepSuffix} · PACE ${st.paceLevel}/5${fin}`;
   }
 
   feedbackEl.className = "feedback-badge";
-  if (st.lastFeedback === "HIT" || st.lastFeedback === "STEP_1_OK") {
+  if (st.status === "finished") {
+    feedbackEl.textContent = `TIER: ${st.summary?.tier ?? "ROOKIE"}`;
+  } else
+  if (st.lastFeedback === "HOLD_OK") {
+    feedbackEl.classList.add("hold");
+    feedbackEl.textContent = "HOLD KEPT (+50)";
+  } else if (st.lastFeedback === "HOLD_FAIL") {
+    feedbackEl.classList.add("wrong");
+    feedbackEl.textContent = "SHOT ON A HOLD (-300, STREAK RESET)";
+  } else if (st.lastFeedback === "PRACTICE_OK") {
+    feedbackEl.classList.add("hit");
+    feedbackEl.textContent = "PRACTICE: CORRECT!";
+  } else if (st.lastFeedback === "PRACTICE_RETRY") {
+    feedbackEl.classList.add("wrong");
+    feedbackEl.textContent = "PRACTICE: NOT THAT ONE — LISTEN AGAIN";
+  } else if (st.lastFeedback === "HIT" || st.lastFeedback === "STEP_1_OK") {
     feedbackEl.classList.add("hit");
     feedbackEl.textContent = st.lastFeedback === "STEP_1_OK" ? "TARGET #1 HIT! NEXT!" : "HIT!";
   } else if (st.lastFeedback === "WRONG") {
@@ -182,7 +213,7 @@ function renderState(): void {
 
   for (const laneInfo of st.lanes) {
     const btn = laneButtons[laneInfo.lane];
-    const canShoot = peerConnected && st.status === "playing" && laneInfo.active;
+    const canShoot = peerConnected && (st.status === "playing" || st.status === "practice") && laneInfo.active;
     btn.disabled = !canShoot;
     btn.classList.remove("inactive", "state-hit", "state-wrong");
     if (!canShoot && laneInfo.visualState === "idle") {
@@ -192,12 +223,16 @@ function renderState(): void {
     } else if (laneInfo.visualState === "wrong") {
       btn.classList.add("state-wrong");
     }
+    btn.classList.toggle("shape-hidden", laneInfo.hidden === true);
   }
 
   if (st.status === "finished" && st.summary) {
     const s = st.summary;
     summaryCard.style.display = "block";
     summaryGrid.innerHTML = `
+      <div class="tier-badge" id="shooter-tier" style="grid-column: 1 / -1">TIER: ${s.tier ?? "ROOKIE"}</div>
+      <div class="hud-box"><div class="hud-label">Final stretch</div><div class="hud-val" style="font-size:16px">${escapeHtml((s.finalVariants ?? []).join(" + ") || "--")}</div></div>
+      <div class="hud-box"><div class="hud-label">HOLD kept / shot</div><div class="hud-val">${s.holdOk ?? 0} / ${s.holdFails ?? 0}</div></div>
       <div class="hud-box"><div class="hud-label">Pair</div><div class="hud-val" style="font-size:20px">${escapeHtml(s.pairName)}</div></div>
       <div class="hud-box"><div class="hud-label">Final Score</div><div class="hud-val">${s.score}</div></div>
       <div class="hud-box"><div class="hud-label">Median call-to-shot time</div><div class="hud-val">${fmtMs(s.medianLatencyMs)}</div></div>
@@ -212,7 +247,12 @@ function renderState(): void {
 }
 
 function sendShot(lane: LaneId): void {
-  if (!peerConnected || !currentState || currentState.status !== "playing" || !currentState.roundActive) {
+  if (
+    !peerConnected ||
+    !currentState ||
+    (currentState.status !== "playing" && currentState.status !== "practice") ||
+    !currentState.roundActive
+  ) {
     return;
   }
   sync.send({
@@ -232,6 +272,10 @@ for (const lane of LANES) {
 window.addEventListener("keydown", (ev) => {
   if (ev.repeat) return;
   // Keys select by screen position (1 = leftmost), whatever shape sits there.
+  if (ev.key.toUpperCase() === "S" && currentState?.status === "practice") {
+    sync.send({ type: "PRACTICE_SKIP", room, sentAtMs: Date.now() });
+    return;
+  }
   const idx = ["1", "2", "3", "4"].indexOf(ev.key);
   if (idx >= 0 && positionLanes[idx]) sendShot(positionLanes[idx]);
 });
@@ -250,3 +294,28 @@ function escapeHtml(text: string): string {
 
 renderConnection(false, "Open the Caller screen in a second window to connect.");
 sync.start();
+
+function renderShooterPractice(st: ShooterPublicState): void {
+  const panel = document.getElementById("shooter-practice");
+  if (!panel) return;
+  const pr = st.practice;
+  const show = st.status === "practice" && pr !== null;
+  panel.hidden = !show;
+  if (!show || !pr) return;
+  const role = document.getElementById("shooter-role-line");
+  if (role) role.textContent = SHOOTER_ROLE_LINE;
+  const kicker = document.getElementById("shooter-practice-kicker");
+  const progress = document.getElementById("shooter-practice-progress");
+  if (pr.step === "roles") {
+    if (kicker) kicker.textContent = "PRACTICE · ABOUT 15 SECONDS";
+    if (progress) progress.textContent = "Then 2 practice rounds that are not scored. The match starts after 2 correct shots.";
+  } else {
+    if (kicker) kicker.textContent = `PRACTICE ROUND ${pr.roundIndex}/2 · NOT SCORED`;
+    if (progress) {
+      progress.textContent =
+        st.lastFeedback === "PRACTICE_RETRY"
+          ? "Not that one. Listen again and press 1–4."
+          : `Cleared ${pr.cleared}/2. Listen, then press 1–4.`;
+    }
+  }
+}
