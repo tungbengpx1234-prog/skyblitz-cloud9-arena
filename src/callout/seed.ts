@@ -171,6 +171,3 @@ export function buildMatchPlan(seed: number, forced?: readonly FinalVariant[]): 
   return { seed: seed >>> 0, seedHex: seedToHex(seed), variants, streams };
 }
 
-export function buildMatchPlanWithVariants(seed: number, variants: readonly FinalVariant[]): MatchPlan {
-  return buildMatchPlan(seed, variants);
-}

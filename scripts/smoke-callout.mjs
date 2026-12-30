@@ -14,7 +14,6 @@ const requests = [];
 shooter.on("pageerror", (e) => logs.push(`shooter pageerror ${e.message}`));
 caller.on("pageerror", (e) => logs.push(`caller pageerror ${e.message}`));
 shooter.on("request", (r) => requests.push(r.url()));
-const shooterTraffic = [];
 // Capture BroadcastChannel payloads delivered to the Shooter page.
 await shooter.addInitScript(() => {
   window.__bc = [];

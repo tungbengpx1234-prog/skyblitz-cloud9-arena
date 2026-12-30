@@ -955,14 +955,6 @@ export class CalloutEngine {
     return this.plan.variants.map((v: FinalVariant) => VARIANT_LABELS[v]).join(" + ");
   }
 
-  getSeedHex(): string | null {
-    return this.plan ? this.plan.seedHex : null;
-  }
-
-  getPlanForTest(): MatchPlan | null {
-    return this.plan;
-  }
-
   private phaseForTime(nowMs: number): PlanPhase {
     const stage = this.getStageForTime(nowMs);
     return stage === 1 ? "opening" : stage === 2 ? "middle" : "final";
