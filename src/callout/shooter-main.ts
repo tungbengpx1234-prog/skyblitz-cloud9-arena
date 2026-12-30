@@ -129,6 +129,7 @@ function renderState(): void {
   wrongRateEl.textContent = `${st.wrongShotRatePct.toFixed(1)}%`;
 
   renderShooterPractice(st);
+  document.body.classList.toggle("session-compact", st.status === "practice" || st.status === "playing");
   const cs = document.getElementById("shooter-callshot");
   if (cs) {
     cs.textContent =

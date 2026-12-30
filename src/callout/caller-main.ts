@@ -216,6 +216,10 @@ function broadcastAndRender(nowMs: number): void {
   startBtn.disabled =
     !callerState.peerConnected || callerState.status === "playing" || callerState.status === "practice";
   renderCallerPractice(callerState);
+  document.body.classList.toggle(
+    "session-compact",
+    callerState.status === "practice" || callerState.status === "playing"
+  );
   const callshotEl = document.getElementById("caller-callshot");
   if (callshotEl) {
     callshotEl.textContent =

@@ -498,3 +498,96 @@ button.lane-block:active:not(:disabled) {
 }
 .feedback-badge.hold { background: rgba(250, 204, 21, 0.18); color: #fde047; }
 [hidden] { display: none !important; }
+
+/* UI fit (Claude 8209187627): practice and play must fit a 680 px-high viewport without scrolling. */
+body.session-compact .callout-shell {
+  padding: 6px 16px 10px;
+  gap: 6px;
+}
+body.session-compact .top-bar {
+  padding: 4px 12px;
+  gap: 6px;
+}
+body.session-compact .pill-row .btn {
+  display: none;
+}
+body.session-compact .role-title {
+  font-size: 14px;
+}
+body.session-compact .role-sub {
+  font-size: 12px;
+  line-height: 1.2;
+  margin-top: 0;
+}
+body.session-compact .pill {
+  padding: 3px 8px;
+}
+body.session-compact .hud-box {
+  padding: 3px 10px;
+}
+body.session-compact .hud-val {
+  font-size: 18px;
+  margin-top: 0;
+}
+body.session-compact .practice-panel {
+  padding: 4px 12px;
+  margin: 0;
+  border-radius: 10px;
+}
+body.session-compact .practice-kicker {
+  font-size: 11px;
+}
+body.session-compact .practice-role {
+  font-size: 18px;
+  line-height: 1.15;
+  margin: 1px 0;
+}
+body.session-compact .practice-progress,
+body.session-compact .practice-skip {
+  display: inline-block;
+  font-size: 13px;
+  margin: 0 8px;
+}
+body.session-compact .practice-skip kbd {
+  padding: 0 6px;
+}
+body.session-compact .practice-panel .controls-row {
+  margin-top: 2px;
+  justify-content: center;
+}
+body.session-compact .practice-panel .controls-row .btn {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+body.session-compact .callshot-strip {
+  font-size: 14px;
+  margin: 0;
+}
+body.session-compact .stage-banner {
+  padding: 4px 12px;
+}
+body.session-compact .stage-name {
+  font-size: 14px;
+}
+body.session-compact .lanes-grid {
+  gap: 10px;
+}
+body.session-compact .lane-block {
+  min-height: 0;
+  height: clamp(110px, 24vh, 220px);
+  padding: 6px;
+  gap: 4px;
+}
+body.session-compact .shape-svg {
+  width: clamp(48px, 11vh, 100px);
+  height: clamp(48px, 11vh, 100px);
+}
+body.session-compact .shape-word {
+  font-size: clamp(18px, 3.4vh, 28px);
+}
+body.session-compact .lane-block.shape-hidden .shape-slot::after {
+  font-size: 48px;
+}
+body.session-compact #shooter-lanes .lane-tag {
+  display: none;
+}
