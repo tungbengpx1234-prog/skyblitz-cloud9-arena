@@ -89,3 +89,24 @@ All times Asia/Saigon (UTC+7), 30/12/2026. Written while working, not reconstruc
 | 10:27–10:29 | Editor, tests | Updated existing tests and added tests for 499 ms and 500 ms, seeded opening rounds, and skipping round 2. |
 | 10:30 | Run Configurations "Vitest Unit Tests" and "Production Build" | 9 files, 68/68 tests passed; production build succeeded, both with exit code 0. |
 | 10:31 | Editor, Commit tool window | Recorded the updated review and prepared logical local commits, excluding .idea files. No push. |
+
+## UI fit session 30/12/2026 (UTC+7)
+
+| Commit | Change | Vitest |
+|---|---|---|
+| 614636b | Fit practice and play into a 680 px viewport. | 68/68 passed |
+| 3df0ef8 | Added the Caller command line above the shapes and tests for it. | 73/73 passed |
+| 6fe365f | Reset the Shooter badge when a new round starts and added tests. | 75/75 passed |
+| 28878aa | Show the pace ramp in the read-only playtest Round Timeout field. | 75/75 passed |
+
+Before each commit, `npx tsc --noEmit`, `npx vitest run` and `npm run build` passed in the WebStorm built-in terminal.
+
+Every file edit was made in the WebStorm editor by pasting the full file contents from the corresponding prepared `ui-fit/steps/` file, using automated desktop keyboard and mouse actions; no source code was typed. The first commit used normal paste initially, and `src/callout/caller-main.ts` was pasted again with Paste Simple because the normal paste changed its indentation. Subsequent edits used Paste Simple to preserve exact content.
+
+- 614636b: `src/callout/callout.css`, `src/callout/caller-main.ts`, `src/callout/shooter-main.ts` — pasted.
+- 3df0ef8: `callout-caller.html`, `src/callout/caller-main.ts`, `src/callout/callout.css`, `src/callout/ui-helpers.ts`, `tests/callout-ui-fit.test.ts` — pasted.
+- 6fe365f: `src/callout/ui-helpers.ts`, `src/callout/shooter-main.ts`, `tests/callout-ui-fit.test.ts` — pasted.
+- 28878aa: `callout-caller.html`, `src/callout/caller-main.ts`, `src/callout/callout.css` — pasted.
+- This log entry: `docs/WEBSTORM_LOG.md` — prepared as text and pasted into the WebStorm editor.
+
+Each committed file was byte-identical to its prepared version. Commits were made through the WebStorm Commit tool window, excluding `.idea` files. No push.
