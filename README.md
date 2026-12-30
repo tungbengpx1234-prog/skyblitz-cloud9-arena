@@ -1,40 +1,43 @@
-# SKYBLITZ: Cloud9 Reflex Arena
+# SKYBLITZ: CALLOUT
 
-**Cloud9 × JetBrains: Sky's The Limit Hackathon 2026 — Category 3 (Event Mini Game)**
+**Cloud9 × JetBrains: Sky's The Limit Hackathon 2026, Category 3 (Event Mini Game)**
 
-A fast-paced, mouse-only **45-second esports reflex & flick-shot arcade mini-game** engineered specifically for **Cloud9 event booths**, featuring a **100% offline Second-Monitor Live Leaderboard** (`BroadcastChannel` + `localStorage`) that works with zero Wi-Fi.
+Two fans, two screens, sixty seconds. One sees the target. The other has the trigger.
 
-- **Live Demo (Monitor 1 — Game Kiosk):** https://tungbengpx1234-prog.github.io/skyblitz-cloud9-arena/
-- **Live Demo (Monitor 2 — Booth Leaderboard):** https://tungbengpx1234-prog.github.io/skyblitz-cloud9-arena/leaderboard.html
-- **AI Workflow Case Study (Bonus Prize):** [AI_SHOWCASE.md](./AI_SHOWCASE.md)
+CALLOUT is a two-player booth game. The **Caller** sees which shape is real but cannot shoot. The **Shooter** sees four shapes (MOON, BOLT, FISH, KEY) but not which one is real, and presses 1–4. The only link between them is their voices.
 
----
-
-## Why It's Booth-Ready
-
-- **Fast & High Replayability (< 1 minute per fan):** Keeps the booth line moving with two instant-play modes:
-  - **BOOTH BLITZ (45s Ranked):** 3 escalating 15-second phases (*Warm-Up Snap* → *Double-Peek Rush* → *Sky's The Limit Overdrive*) with Sky Orbs, shrinking Clutch Cores, moving Tracking Drones, and red Decoy Traps (trains real esports trigger discipline!).
-  - **REACTION DUEL (10 Rounds):** Pure millisecond reaction-time drill — hold fire during amber lock, snap on emerald flash.
-- **Zero Tutorial, Mouse-Only Controls:** Anyone can step up, type a callsign (or keep `C9_FAN`), click **PLAY NOW**, and immediately compete.
-- **Real Esports Telemetry:** Tracks Mean Reaction Time (ms), Fastest Snap (ms), Flick Accuracy (%), Trigger Discipline (%), Peak Combo Multiplier (up to `5x`), Pro-Tier Rank Badge (`IRON` → `RADIANT SKY`), and Gamer Archetype (*Lightning Flicker*, *Surgical Sniper*, *Combo Demon*, *Trigger-Discipline Pro*).
-- **Dual-Monitor Offline Live Leaderboard (Zero Wi-Fi):** Open `leaderboard.html` on a second booth screen. Live "NOW PLAYING" scores, combos, daily high scores, and new-record celebrations sync in real time over `BroadcastChannel` + `localStorage`.
-- **Booth Staff Controls (`Shift+K` or ⚙ button):** Configure unattended Auto-Reset countdown (`Off` / `15s` / `30s`), inspect total runs completed, export the daily leaderboard to **CSV**, or reset the board between event days.
-- **100% Original Assets & Procedural Audio:** All visuals (60 FPS Canvas2D) and sound effects (Web Audio API synth) are procedurally generated in TypeScript—zero external asset licenses or third-party game IP.
+- **AI workflow story (bonus):** [AI_SHOWCASE.md](./AI_SHOWCASE.md)
+- **WebStorm session log:** [docs/WEBSTORM_LOG.md](./docs/WEBSTORM_LOG.md)
 
 ---
 
-## JetBrains Tooling & Project Setup
+## How to play
 
-This project is structured for **JetBrains WebStorm / IntelliJ IDEA** (with committed `.idea/runConfigurations/` and `.junie/guidelines.md`):
+1. Open the Caller screen (`callout-caller.html`) and the Shooter screen (`callout-shooter.html`) in the same browser on one computer. Put them on two screens, or drag them apart, so the Shooter cannot see the Caller's screen.
+2. On the Caller screen, press **Start 60s Match**.
+3. New pairs get a short practice: one sentence per role and two unscored rounds. A pair that has played before can press **S** on the Shooter screen to skip practice.
+4. The Caller says the name of the real shape out loud. The Shooter listens, then presses **1–4** for the shape in that position.
+5. A match lasts 60 seconds and gets faster as it goes. It ends with a pair score and a rank. After 15 seconds the booth resets itself for the next pair.
 
-- `Dev Server (Vite)` — runs `npm run dev`
-- `Vitest Unit Tests` — runs `npm test`
-- `Booth Soak E2E Test` — runs `npm run test:e2e`
-- `Production Build` — runs `npm run build`
+### Rules that reward listening
+- **HOLD.** Sometimes there is no real target. The Caller says "hold", and the Shooter wins the round by doing nothing. Firing costs up to 300 points.
+- **Change of mind.** The real target switches half a second after it appears. The Caller has to correct the call out loud. Shooting the first shape costs up to 200 points.
+- **A different finish.** Each match draws two of five twists for its last stretch: swapped shapes, two targets in order, more HOLD rounds, one hidden shape, or a Caller limited to one word.
+
+The score never drops below zero. Shots in the first 350 milliseconds of a round are ignored, so a late press from the last round is not punished.
+
+No microphone, no account and no internet are needed at the booth. The game never records anyone.
+
+### Playing alone
+The original one-player, 45-second reflex game is still on the home page (`index.html`), with the offline leaderboard on `leaderboard.html`.
 
 ---
 
-## Quick Start (Local / Offline Booth Setup)
+## Windows package
+
+Unzip the package and double-click `MO-CALLOUT.bat`. It opens both the Shooter and Caller screens with `?playtest=1` by default. See `HUONG-DAN.txt` in the package.
+
+## Run from source
 
 ```bash
 npm install
@@ -42,25 +45,39 @@ npm run dev
 ```
 
 Then open:
-- **Monitor 1 (Player Kiosk):** `http://localhost:5173/index.html`
-- **Monitor 2 (Audience Leaderboard):** `http://localhost:5173/leaderboard.html`
+- **Caller:** `http://localhost:5173/callout-caller.html`
+- **Shooter:** `http://localhost:5173/callout-shooter.html`
+- **One-player mode:** `http://localhost:5173/index.html`
 
-### Run Tests & Build
+Add `?playtest=1` to the Caller URL to show the playtest panel.
+
+### Build and test
 
 ```bash
-npm run build      # Strict TypeScript typecheck + Vite multi-page production build
-npm test           # Vitest unit tests (scoring, phases, ranks, offline leaderboard & CSV)
-npm run test:e2e   # Playwright dual-window booth soak & Monitor 2 sync test
+npm run build      # TypeScript typecheck + Vite production build
+npm test           # Vitest unit tests
+npm run test:e2e   # Playwright booth soak test
 ```
 
----
-
-## SKYBLITZ CALLOUT Playtest and Results Export
-
-In the packaged Windows build, double-click `MO-CALLOUT.bat`. It opens both the Shooter and Caller screens with `?playtest=1` by default. When running locally, open `http://localhost:5173/callout-caller.html?playtest=1`.
+## Export results
 
 After a match ends, scroll down in the Caller window to **Call-to-shot time Log & JSON Export** and click **Export Last Match JSON**. The browser saves `skyblitz-callout-<matchId>.json` to your Downloads folder. To export every match in the current session, click **Export Session JSON**.
 
+## How it is built
+
+CALLOUT is TypeScript and Vite with no runtime dependencies. The two windows talk through `BroadcastChannel`, with a `localStorage` fallback. The engine runs on the Caller side, and the Shooter window never receives the answer. If one window closes, the match stops and is not scored. Each match is generated from a fresh seed, shown with the result, so the same round plan can be rebuilt when testing.
+
+The repository began on 18 December with the one-player game. That first version was not built in a JetBrains IDE. Everything in CALLOUT is new.
+
+## JetBrains tooling
+
+The project includes committed `.idea/runConfigurations/` and `.junie/guidelines.md`:
+
+- `Dev Server (Vite)`: runs `npm run dev`
+- `Vitest Unit Tests`: runs `npm test`
+- `Booth Soak E2E Test`: runs `npm run test:e2e`
+- `Production Build`: runs `npm run build`
+
 ## License
 
-Released under the [MIT License](./LICENSE).
+Released under the [MIT License](./LICENSE). All shapes are original. No Riot Games names, art or audio.
