@@ -1,19 +1,41 @@
-# Best AI-Powered Workflow Story — Building SKYBLITZ with JetBrains Project Conventions
+# How a review loop saved my booth game
 
-## Challenge
-Event booth mini-games fail in predictable ways: Wi-Fi drops out at convention halls, tutorials slow down booth queues, and unattended kiosks freeze or leak memory after dozens of consecutive players. Our goal for **Cloud9 × JetBrains: Sky's The Limit Hackathon 2026** was to ship a 60 FPS, zero-dependency, offline-first dual-monitor arcade experience with provable booth stability.
+*The workflow behind SKYBLITZ: CALLOUT, built with WebStorm and three AI assistants.*
 
-## How JetBrains Tooling & AI Coding Workflow Accelerated Delivery
-1. **Strict TypeScript Architecture & Run Configurations (`.idea/runConfigurations/` & `.junie/guidelines.md`)**
-   - We separated deterministic esports telemetry math (`src/game/scoring.ts`), offline dual-monitor state sync (`src/game/leaderboard.ts`), procedural Web Audio synthesis (`src/game/audio.ts`), and the 60 FPS Canvas2D loop (`src/game/engine.ts`).
-   - Defining explicit project rules in `.junie/guidelines.md` and one-click JetBrains run configurations (`Dev Server`, `Vitest Unit Tests`, `Booth Soak E2E Test`, `Production Build`) kept every edit strictly typed (`strict: true`, `noUnusedLocals: true`) and immediately verifiable.
-2. **Automated Dual-Monitor Verification**
-   - Rather than manually clicking through two browser windows after every UI tweak, we built an automated Playwright dual-page soak test (`tests/booth-soak.e2e.mjs`) that opens Monitor 1 (`index.html`) and Monitor 2 (`leaderboard.html`) simultaneously, plays consecutive full runs, verifies real-time `BroadcastChannel` score sync, and checks for zero console errors.
-3. **Zero-Cost, Zero-Asset Execution**
-   - All visual effects (tactical grid, glowing targets, bullseye shockwaves, particle bursts) and arcade sound effects (pitch-escalating combo chimes, decoy buzzers, new-record fanfare) are generated procedurally in TypeScript—eliminating asset licensing risks and keeping the production bundle under 30 KB gzipped.
+## The setup
+CALLOUT is a two-player booth game. One person sees the target and calls it. The other pulls the trigger. I directed three AI assistants with separate jobs:
 
-## Measured Outcome
-- **Build time:** ~170 ms (`tsc --noEmit && vite build`)
-- **Unit tests:** 7/7 passing in < 1 second (`npm test`)
-- **E2E dual-monitor booth soak test:** 100% passing with 0 console errors (`npm run test:e2e`)
-- **Hosting & runtime cost:** $0 (static bundle deployed on GitHub Pages, runs 100% offline locally at events)
+- **Grok** wrote the changes.
+- **ChatGPT** looked for ways to break the rules.
+- **Claude** wrote the briefs, re-ran the tests and checked the numbers.
+
+No assistant approved its own work. WebStorm was where changes were applied, tested, inspected and committed.
+
+The first version of this repository, a one-player reflex game, was made before I used a JetBrains IDE. This story covers only the two-player work.
+
+## Three things the loop caught
+
+### 1. "More rounds" made the game unplayable
+I asked for 50% more rounds per match. The change delivered at least that at every reaction time we simulated, and every test passed.
+
+Then we replaced the perfect simulated player with one that has a human delay. At 1.3 seconds from call to shot, that pair hit only about a quarter of its targets. The tests had been checking the wrong thing. We slowed the pace in WebStorm, updated the tests that had locked in the old timing, and added one that requires a pair with that delay to hit at least 90%. Two separate simulations now put the current version at 93% and 94%.
+
+### 2. A fix removed the key labels
+To fit small laptop screens, one change tightened the layout. All four shapes finally fitted at 680 pixels tall. The same change hid the labels that told the Shooter which key to press. Seventy-five tests passed. A screenshot showed the problem in seconds. Large digits 1–4 are now on every card, with a test that checks each one matches its position.
+
+### 3. Two milliseconds
+ChatGPT read the scoring code and found that it judged a shot by when it arrived, not when it was pressed. A shot pressed 1 millisecond before the target switched, and received 1 millisecond after, scored as a hit: 360 points became 520. It should have been a wrong shot. Claude reproduced the case, Grok fixed it, and seven of the ten new press-time tests fail on the old version.
+
+## What WebStorm did
+- **Run configurations** for Vitest and the production build. In later sessions the same checks ran in WebStorm's built-in terminal.
+- **Inspect Code** on the callout folder. It listed 22 warnings after the pace fix. Quick-fixes and small edits cleared every JavaScript and TypeScript finding. Eleven CSS warnings remained.
+- **Rename refactoring**, for example on the method that picks each target.
+- **Git tool window** for diffs, patches and commits.
+
+## What it did not do
+One rework of six commits was written outside the IDE. I opened it in WebStorm afterwards to run the tests, build it and inspect the code. In later sessions most code was prepared by an assistant, then pasted or applied as a patch in WebStorm. The log in `docs/WEBSTORM_LOG.md` says so, session by session.
+
+## What I would tell another team
+- Give the checker a different job from the builder.
+- Test with a slow, realistic player before a perfect one.
+- Look at the screen. A passing suite will not tell you a label is gone.
