@@ -3,7 +3,7 @@ import {
   parseCalloutConfigFromSearch,
   serializeCalloutConfigToQuery,
 } from "./config";
-import { CalloutEngine } from "./engine";
+import { CALLER_ROLE_LINE, CalloutEngine } from "./engine";
 import { buildMatchExportPayload, buildSessionExportPayload } from "./latency";
 import {
   appendSessionMatch,
@@ -111,6 +111,12 @@ const sync = new CalloutSyncChannel({
   heartbeatIntervalMs: initialConfig.heartbeatIntervalMs,
   connectionTimeoutMs: initialConfig.connectionTimeoutMs,
   onMessage: (msg) => {
+    if (msg.type === "PRACTICE_SKIP") {
+      const at = Date.now();
+      engine.skipPractice(at);
+      broadcastAndRender(at);
+      return;
+    }
     if (msg.type === "SHOOTER_SHOT") {
       const receivedAt = Date.now();
       engine.handleShooterShot(
@@ -207,7 +213,16 @@ function broadcastAndRender(nowMs: number): void {
   connPill.textContent = callerState.peerConnected ? "SHOOTER: CONNECTED" : "SHOOTER: DISCONNECTED";
   connPill.classList.toggle("connected", callerState.peerConnected);
   connPill.classList.toggle("disconnected", !callerState.peerConnected);
-  startBtn.disabled = !callerState.peerConnected || callerState.status === "playing";
+  startBtn.disabled =
+    !callerState.peerConnected || callerState.status === "playing" || callerState.status === "practice";
+  renderCallerPractice(callerState);
+  const callshotEl = document.getElementById("caller-callshot");
+  if (callshotEl) {
+    callshotEl.textContent =
+      callerState.lastCallToShotMs !== null && callerState.status !== "waiting"
+        ? `Call-to-shot: ${callerState.lastCallToShotMs} ms`
+        : "Call-to-shot: -- ms";
+  }
   document
     .getElementById("caller-role-sentence")
     ?.classList.toggle("hero", callerState.status === "waiting");
@@ -235,7 +250,12 @@ function broadcastAndRender(nowMs: number): void {
   wrongRateEl.textContent = `${callerState.wrongShotRatePct.toFixed(1)}%`;
   streakEl.textContent = `${callerState.streak} (${callerState.longestStreak})`;
 
-  if (callerState.status === "waiting") {
+  if (callerState.status === "practice") {
+    stageEl.textContent =
+      callerState.practice?.step === "roles"
+        ? "PRACTICE · READ YOUR ROLE"
+        : `PRACTICE · ROUND ${callerState.practice?.roundIndex ?? 1}/2 · NOT SCORED`;
+  } else if (callerState.status === "waiting") {
     stageEl.textContent = callerState.peerConnected
       ? `READY · CLICK ${startButtonLabel(Math.round(callerState.matchDurationMs / 1000)).toUpperCase()}`
       : "CONNECT SHOOTER SCREEN TO BEGIN";
@@ -251,23 +271,54 @@ function broadcastAndRender(nowMs: number): void {
 
   // Callout cue banner
   cueEl.className = "feedback-badge";
-  if (callerState.status === "playing" && callerState.roundActive && callerState.currentTargetLane) {
-    if (callerState.stage === 2 && callerState.shiftedCount > 0 && callerState.previousLane) {
+  if (callerState.status === "practice" && callerState.practice?.step === "roles") {
+    cueEl.textContent = "PRACTICE";
+  } else if (callerState.status === "playing" && callerState.roundActive && callerState.holdActive) {
+    cueEl.classList.add("hold");
+    cueEl.textContent = callerState.oneWordOnly ? "HOLD" : "NO TARGET — SAY: HOLD!";
+  } else if (
+    (callerState.status === "playing" || callerState.status === "practice") &&
+    callerState.roundActive &&
+    callerState.currentTargetLane
+  ) {
+    const one = callerState.oneWordOnly;
+    if (callerState.roundKind === "change" && callerState.shiftedCount > 0 && callerState.previousLane) {
       cueEl.classList.add("warn");
-      cueEl.textContent = `SHIFT! ${shapeName(callerState.previousLane)} → CALL ${shapeName(callerState.currentTargetLane)}`;
-    } else if (callerState.stage === 3) {
+      cueEl.textContent = one
+        ? shapeName(callerState.currentTargetLane)
+        : `CHANGED! NOT ${shapeName(callerState.previousLane)} → CALL ${shapeName(callerState.currentTargetLane)}`;
+    } else if (callerState.roundKind === "change") {
+      cueEl.classList.add("hit");
+      cueEl.textContent = one ? shapeName(callerState.currentTargetLane) : `CALL: ${shapeName(callerState.currentTargetLane)}`;
+    } else if (callerState.roundKind === "pair") {
       cueEl.classList.add("hit");
       const secondPart = callerState.secondTargetVisible && callerState.secondTargetLane
         ? ` THEN ${shapeName(callerState.secondTargetLane)}`
         : " (WAIT #2...)";
-      cueEl.textContent =
-        callerState.lanes.some((l) => l.isCleared)
+      cueEl.textContent = one
+        ? shapeName(callerState.currentTargetLane)
+        : callerState.lanes.some((l) => l.isCleared)
           ? `NOW CALL #2: ${shapeName(callerState.currentTargetLane)}`
           : `CALL #1: ${shapeName(callerState.currentTargetLane)}${secondPart}`;
+    } else if (callerState.status === "practice") {
+      cueEl.classList.add("hit");
+      cueEl.textContent = `PRACTICE — CALL: ${shapeName(callerState.currentTargetLane)}`;
     } else {
       cueEl.classList.add("hit");
-      cueEl.textContent = `CALL: ${shapeName(callerState.currentTargetLane)}`;
+      cueEl.textContent = one ? shapeName(callerState.currentTargetLane) : `CALL: ${shapeName(callerState.currentTargetLane)}`;
     }
+  } else if (callerState.lastFeedback === "HOLD_OK") {
+    cueEl.classList.add("hold");
+    cueEl.textContent = "HOLD KEPT (+50)";
+  } else if (callerState.lastFeedback === "HOLD_FAIL") {
+    cueEl.classList.add("wrong");
+    cueEl.textContent = "SHOT ON HOLD (-300)";
+  } else if (callerState.lastFeedback === "PRACTICE_OK") {
+    cueEl.classList.add("hit");
+    cueEl.textContent = "PRACTICE: CORRECT";
+  } else if (callerState.lastFeedback === "PRACTICE_RETRY") {
+    cueEl.classList.add("wrong");
+    cueEl.textContent = "PRACTICE: NOT THAT ONE — TRY AGAIN";
   } else if (callerState.lastFeedback === "WRONG") {
     cueEl.classList.add("wrong");
     cueEl.textContent = "SHOOTER MISSED (-150)";
@@ -276,6 +327,24 @@ function broadcastAndRender(nowMs: number): void {
     cueEl.textContent = "TIMEOUT — NEXT ROUND";
   } else {
     cueEl.textContent = callerState.status.toUpperCase();
+  }
+
+  const resultEl = document.getElementById("caller-result");
+  if (resultEl) {
+    const sum = callerState.summary;
+    if (callerState.status === "finished" && sum) {
+      resultEl.hidden = false;
+      resultEl.innerHTML = `<div class="tier-badge">TIER: ${escapeHtml(sum.tier ?? "ROOKIE")}</div>
+        <div class="summary-grid">
+          <div class="hud-box"><div class="hud-label">Pair Score</div><div class="hud-val">${sum.score}</div></div>
+          <div class="hud-box"><div class="hud-label">Match seed</div><div class="hud-val" style="font-size:20px">${escapeHtml(sum.seed ?? "--")}</div></div>
+          <div class="hud-box"><div class="hud-label">Final stretch</div><div class="hud-val" style="font-size:16px">${escapeHtml((sum.finalVariants ?? []).join(" + ") || "--")}</div></div>
+          <div class="hud-box"><div class="hud-label">HOLD kept / shot</div><div class="hud-val">${sum.holdOk ?? 0} / ${sum.holdFails ?? 0}</div></div>
+          <div class="hud-box"><div class="hud-label">Median call-to-shot</div><div class="hud-val">${fmtMs(sum.latencyAllHits.medianMs)}</div></div>
+        </div>`;
+    } else {
+      resultEl.hidden = true;
+    }
   }
 
   // Lanes view
@@ -360,6 +429,8 @@ function renderPairLeaderboard(): void {
         <td>${fmtMs(e.medianLatencyMs)} / ${fmtMs(e.p90LatencyMs)}</td>
         <td>${e.wrongShotRatePct.toFixed(1)}%</td>
         <td>${e.longestStreak}</td>
+        <td>${escapeHtml(e.tier ?? "--")}</td>
+        <td>${escapeHtml(e.seed ?? "--")}</td>
       </tr>`
     )
     .join("");
@@ -367,7 +438,7 @@ function renderPairLeaderboard(): void {
   leaderboardContainer.innerHTML = `
     <table class="data-table">
       <thead>
-        <tr><th>#</th><th>Pair</th><th>Score</th><th>Call-to-shot Med/P90</th><th>Wrong%</th><th>Streak</th></tr>
+        <tr><th>#</th><th>Pair</th><th>Score</th><th>Call-to-shot Med/P90</th><th>Wrong%</th><th>Streak</th><th>Tier</th><th>Seed</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>
@@ -401,7 +472,7 @@ openShooterBtn.addEventListener("click", () => {
 startBtn.addEventListener("click", () => {
   const now = Date.now();
   reloadNoticePending = false;
-  engine.startMatch(now, pairNameInput.value);
+  engine.startMatch(now, pairNameInput.value, { practice: true });
   broadcastAndRender(now);
 });
 
@@ -503,3 +574,51 @@ window.setInterval(() => {
 
 // Ensure LANES is referenced cleanly
 void LANES;
+
+function renderCallerPractice(st: ReturnType<CalloutEngine["getCallerSnapshot"]>): void {
+  const panel = document.getElementById("caller-practice");
+  if (!panel) return;
+  const pr = st.practice;
+  const show = st.status === "practice" && pr !== null;
+  panel.hidden = !show;
+  if (!show || !pr) return;
+  const role = document.getElementById("caller-role-line");
+  if (role) role.textContent = CALLER_ROLE_LINE;
+  const kicker = document.getElementById("caller-practice-kicker");
+  const progress = document.getElementById("caller-practice-progress");
+  const btn = document.getElementById("practice-continue-btn") as HTMLButtonElement | null;
+  if (pr.step === "roles") {
+    if (kicker) kicker.textContent = "PRACTICE · ABOUT 15 SECONDS";
+    if (progress) progress.textContent = "Then 2 practice rounds that are not scored. The match starts after 2 correct shots.";
+    if (btn) btn.hidden = false;
+  } else {
+    if (kicker) kicker.textContent = `PRACTICE ROUND ${pr.roundIndex}/2 · NOT SCORED`;
+    if (progress) {
+      progress.textContent =
+        st.lastFeedback === "PRACTICE_RETRY"
+          ? "Not that one. Call the highlighted shape again."
+          : `Cleared ${pr.cleared}/2. Call the highlighted shape out loud.`;
+    }
+    if (btn) btn.hidden = true;
+  }
+}
+
+document.getElementById("practice-continue-btn")?.addEventListener("click", () => {
+  const now = Date.now();
+  engine.continuePractice(now);
+  broadcastAndRender(now);
+});
+
+window.addEventListener("keydown", (ev) => {
+  if (ev.repeat) return;
+  if (!isActiveCaller()) return;
+  const st = engine.getCallerSnapshot(Date.now());
+  if (st.status !== "practice") return;
+  const now = Date.now();
+  if (ev.key.toUpperCase() === "S") {
+    engine.skipPractice(now);
+  } else if (st.practice?.step === "roles") {
+    engine.continuePractice(now);
+  }
+  broadcastAndRender(now);
+});

@@ -445,3 +445,60 @@ button.lane-block:active:not(:disabled) {
 .playtest-only[hidden] {
   display: none !important;
 }
+
+/* Discipline rework: practice, call-to-shot strip, hidden shape, tier */
+.practice-panel {
+  border: 2px solid rgba(0, 229, 255, 0.55);
+  border-radius: 16px;
+  padding: 22px 28px;
+  margin: 14px 0;
+  background: rgba(4, 16, 32, 0.92);
+  text-align: center;
+}
+.practice-panel[hidden] { display: none; }
+.practice-kicker {
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  color: #7dd3fc;
+  font-weight: 700;
+}
+.practice-role {
+  font-size: clamp(28px, 4.2vw, 52px);
+  line-height: 1.15;
+  font-weight: 800;
+  margin: 12px 0;
+  color: #ffffff;
+}
+.practice-progress { font-size: 22px; color: #fde68a; margin: 6px 0; }
+.practice-skip { font-size: 18px; color: #cbd5e1; margin: 6px 0 0; }
+.practice-skip kbd {
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  padding: 2px 10px;
+  font-weight: 800;
+  color: #fff;
+}
+.callshot-strip {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  margin: 8px 0;
+  color: #f9a8d4;
+}
+.lane-block.shape-hidden .shape-svg,
+.lane-block.shape-hidden .shape-word { visibility: hidden; }
+.lane-block.shape-hidden .shape-slot::after {
+  content: "?";
+  font-size: 72px;
+  font-weight: 900;
+  color: #94a3b8;
+}
+.tier-badge {
+  font-size: 44px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #facc15;
+  text-align: center;
+  margin: 8px 0 14px;
+}
+.feedback-badge.hold { background: rgba(250, 204, 21, 0.18); color: #fde047; }

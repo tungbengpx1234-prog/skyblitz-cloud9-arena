@@ -54,10 +54,23 @@
         </div>
       </section>
 
+      <section class="practice-panel" id="caller-practice" hidden>
+        <div class="practice-kicker" id="caller-practice-kicker">PRACTICE</div>
+        <p class="practice-role" id="caller-role-line">Only you can see the real target. Say its name out loud. You cannot shoot.</p>
+        <p class="practice-progress" id="caller-practice-progress"></p>
+        <div class="controls-row">
+          <button type="button" class="btn btn-primary" id="practice-continue-btn">Show practice round 1</button>
+        </div>
+        <p class="practice-skip">Played before? Press <kbd>S</kbd> to skip practice.</p>
+      </section>
+      <div class="callshot-strip" id="caller-callshot">Call-to-shot: -- ms</div>
+
       <section class="stage-banner">
         <div class="stage-name" id="caller-stage">CONNECT SHOOTER SCREEN TO BEGIN</div>
         <div class="feedback-badge" id="caller-callout-cue">WAITING</div>
       </section>
+
+      <section class="panel-card" id="caller-result" hidden></section>
 
       <section class="lanes-grid" id="caller-lanes">
         <div class="lane-block caller-decoy" id="caller-lane-A">

@@ -805,7 +805,6 @@ export class CalloutEngine {
       paceLevel: this.status === "playing" ? this.paceLevel(nowMs) : 1,
       summary: this.summary
         ? {
-            seed: this.summary.seed,
             tier: this.summary.tier,
             finalVariants: this.summary.finalVariants,
             holdOk: this.summary.holdOk,

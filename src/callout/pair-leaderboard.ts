@@ -27,6 +27,8 @@ export function savePairResult(summary: CalloutMatchSummary): PairLeaderboardEnt
     laneChangeCadenceMs: summary.config.laneChangeCadenceMs,
     targetSpacingMs: summary.config.targetSpacingMs,
     createdAt: summary.finishedAt,
+    seed: summary.seed,
+    tier: summary.tier,
   };
 
   entries.push(next);

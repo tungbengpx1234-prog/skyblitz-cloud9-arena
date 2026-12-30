@@ -61,7 +61,22 @@
         <canvas id="game-canvas" aria-label="SKYBLITZ Reflex Arena"></canvas>
 
         <!-- Start / Attract Mode Overlay -->
-        <section class="overlay" id="start-overlay">
+        <section class="overlay hidden" id="practice-overlay-1p">
+        <div class="panel" style="text-align:center">
+          <div class="kicker" id="practice-1p-kicker">1P PRACTICE · ABOUT 15 SECONDS</div>
+          <p id="practice-1p-role" style="font-size:clamp(28px,4vw,48px);font-weight:800;line-height:1.15;margin:14px 0">
+            You play alone. Click the glowing targets. Do not click the red decoys.
+          </p>
+          <p id="practice-1p-progress" style="font-size:22px">Two practice targets, not scored.</p>
+          <div style="display:flex;gap:18px;justify-content:center;margin:18px 0">
+            <button type="button" class="btn-primary practice-target-1p" data-practice="1" style="width:150px;height:150px;border-radius:50%">TARGET 1</button>
+            <button type="button" class="btn-primary practice-target-1p" data-practice="2" style="width:150px;height:150px;border-radius:50%" disabled>TARGET 2</button>
+          </div>
+          <p style="font-size:18px">Played before? Press <kbd>S</kbd> to skip practice.</p>
+        </div>
+      </section>
+
+      <section class="overlay" id="start-overlay">
           <div class="panel">
             <div class="kicker">⚡ CLOUD9 × JETBRAINS · EVENT BOOTH EDITION</div>
             <h1 class="hero-title">SKYBLITZ: REFLEX ARENA</h1>

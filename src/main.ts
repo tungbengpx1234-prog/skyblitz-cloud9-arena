@@ -173,6 +173,52 @@ const engine = new SkyblitzEngine(canvas, sound, {
   onGameOver,
 });
 
+// 1P practice: role line + two unscored practice targets before the match. S skips.
+const practiceOverlay1p = document.getElementById("practice-overlay-1p");
+let practiceHits1p = 0;
+let practiceActive1p = false;
+
+function showPractice1p(): void {
+  if (!practiceOverlay1p) {
+    beginGame();
+    return;
+  }
+  clearAutoReset();
+  practiceHits1p = 0;
+  practiceActive1p = true;
+  startOverlay.classList.add("hidden");
+  gameoverOverlay.classList.add("hidden");
+  practiceOverlay1p.classList.remove("hidden");
+  const buttons = Array.from(practiceOverlay1p.querySelectorAll<HTMLButtonElement>(".practice-target-1p"));
+  buttons.forEach((b, i) => {
+    b.disabled = i !== 0;
+  });
+  const prog = document.getElementById("practice-1p-progress");
+  if (prog) prog.textContent = "Two practice targets, not scored. Click TARGET 1.";
+}
+
+function finishPractice1p(): void {
+  practiceActive1p = false;
+  practiceOverlay1p?.classList.add("hidden");
+  beginGame();
+}
+
+practiceOverlay1p?.addEventListener("click", (ev) => {
+  const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>(".practice-target-1p");
+  if (!btn || btn.disabled || !practiceActive1p) return;
+  practiceHits1p += 1;
+  const buttons = Array.from(practiceOverlay1p.querySelectorAll<HTMLButtonElement>(".practice-target-1p"));
+  const prog = document.getElementById("practice-1p-progress");
+  if (practiceHits1p >= 2) {
+    if (prog) prog.textContent = "Practice done. Starting the match.";
+    finishPractice1p();
+    return;
+  }
+  buttons[0].disabled = true;
+  buttons[1].disabled = false;
+  if (prog) prog.textContent = "Good. Now click TARGET 2.";
+});
+
 function beginGame(): void {
   clearAutoReset();
   startOverlay.classList.add("hidden");
@@ -194,12 +240,12 @@ function returnToLobby(): void {
 // Event bindings
 modeBlitzBtn.addEventListener("click", () => selectMode("blitz"));
 modeReactionBtn.addEventListener("click", () => selectMode("reaction"));
-startPlayBtn.addEventListener("click", beginGame);
-playAgainBtn.addEventListener("click", beginGame);
+startPlayBtn.addEventListener("click", showPractice1p);
+playAgainBtn.addEventListener("click", showPractice1p);
 backLobbyBtn.addEventListener("click", returnToLobby);
 
 callsignInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") beginGame();
+  if (e.key === "Enter") showPractice1p();
 });
 
 soundToggleBtn.addEventListener("click", () => {
@@ -244,6 +290,10 @@ staffClearBoardBtn.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (practiceActive1p && e.key.toUpperCase() === "S") {
+    finishPractice1p();
+    return;
+  }
   if (e.shiftKey && e.key.toUpperCase() === "K") {
     const isHidden = staffOverlay.classList.contains("hidden");
     toggleStaffModal(isHidden);
