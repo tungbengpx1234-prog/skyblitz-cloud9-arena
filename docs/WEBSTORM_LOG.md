@@ -131,3 +131,17 @@ The first commit was applied in full through WebStorm's Git > Patch > Apply Patc
 Each committed file was byte-identical to its prepared version. Commits were made through the WebStorm Commit tool window, excluding `.idea` files. No push.
 
 WebStorm showed no "Commit contains problems" notification for c558a27. It showed "Commit contains problems" with 1 warning after both 830a925 and cc2d3b0. Code analysis after 830a925 showed `tests/callout-shapes.test.ts` line 130: redundant character escape `\)` in RegExp. Code analysis after cc2d3b0 showed `tests/callout-shapes.test.ts` line 190: redundant character escape `\)` in RegExp. These warnings were left unchanged.
+
+## Documentation update session 31/12/2026 (UTC+7)
+
+| Commit | Change | Vitest |
+|---|---|---|
+| 5a7c9ca | Replaced `AI_SHOWCASE.md` with the reviewed submission story. | 89/89 passed |
+| 4fd9df1 | Replaced `README.md` with CALLOUT instructions. | 89/89 passed |
+| 19446fd | Deleted `docs/SIMULATION_RESULTS.txt` and `docs/ROUNDS_PER_60S.txt`. | 89/89 passed |
+
+The documentation content was prepared outside the IDE. `AI_SHOWCASE.md` and `README.md` were replaced in the WebStorm editor with the full contents of the corresponding prepared `docs-update/steps/` files using Paste Simple (Ctrl+Alt+Shift+V). The two old result files were deleted using WebStorm's delete action. This log entry was prepared as text and appended with Paste Simple. All of these used automated desktop keyboard and mouse actions.
+
+Before each of these commits, `diff` confirmed the expected changes, and `npx tsc --noEmit`, `npx vitest run` (12 files, 89/89 tests passed) and `npm run build` passed in the WebStorm built-in terminal.
+
+Commits were made through the WebStorm Commit tool window, excluding `.idea` files. No push.
