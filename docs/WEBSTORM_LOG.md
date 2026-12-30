@@ -52,3 +52,13 @@ All times Asia/Saigon (UTC+7), 30/12/2026. Written while working, not reconstruc
 5. Optional: Code → Reformat Code on the changed files with the project style, screenshot.
 6. Git tool window → show the diff of each rework commit, screenshot.
 7. Append the GUI rows to this log with real times.
+
+## Rework 30/12 — GUI session
+
+| Time (UTC+7) | IDE feature | Result |
+|---|---|---|
+| 08:06 | Project open (Trust Project) | Opened /workspace/skyblitz-callout-15 on feat/callout-rework-discipline-20261230 at eb41c7f with the project tree visible. |
+| 08:06 | Run Configuration "Vitest Unit Tests" | 9 test files, 62/62 tests passed, exit code 0. |
+| 08:06 | Run Configuration "Production Build" | npm run build succeeded; Vite built in 335ms, exit code 0. |
+| 08:07 | Code → Inspect Code (whole project) | 176 findings: 57 warnings, 15 weak warnings, 7 grammar errors, 91 typos, 6 style suggestions. No errors listed. Nothing auto-fixed. |
+| 08:08 | Git tool window → Log | Selected the six commits 72090b6 through eb41c7f on top of ea04dfb (25 changed files); viewed the src/callout/engine.ts diff of 72090b6. |
