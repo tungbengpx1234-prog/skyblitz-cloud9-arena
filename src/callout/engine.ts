@@ -546,14 +546,17 @@ export class CalloutEngine {
     if (this.status !== "playing" || !this.roundActive) {
       return { accepted: false };
     }
+    // Judge the Shooter's own press time, not the arrival time: a press can arrive a few ms late.
+    // Drop presses with an invalid time or made before this round started, and never substitute the arrival time.
+    if (!Number.isFinite(shooterPressedAtMs) || shooterPressedAtMs < this.roundStartedAtMs) {
+      return { accepted: false };
+    }
     // Ignore presses in the first 350 ms of each round (late presses from the previous round).
-    if (callerReceivedAtMs - this.roundStartedAtMs < ROUND_INPUT_GRACE_MS) {
+    if (shooterPressedAtMs - this.roundStartedAtMs < ROUND_INPUT_GRACE_MS) {
       return { accepted: false };
     }
 
-    const effectivePressMs0 =
-      shooterPressedAtMs >= this.activeAnswerShownAtMs ? shooterPressedAtMs : callerReceivedAtMs;
-    const latencyMs0 = Math.max(0, Math.round(effectivePressMs0 - this.activeAnswerShownAtMs));
+    const latencyMs0 = Math.max(0, Math.round(shooterPressedAtMs - this.activeAnswerShownAtMs));
 
     if (this.roundKind === "hold") {
       // HOLD round: there is no real target. Any shot is a heavy penalty.
@@ -604,17 +607,15 @@ export class CalloutEngine {
     }
 
     // Measure latency from Caller seeing the active answer to Shooter pressing.
-    // Fallback to callerReceivedAtMs if clock skew makes shooterPressedAtMs < activeAnswerShownAtMs.
-    const effectivePressMs =
-      shooterPressedAtMs >= this.activeAnswerShownAtMs ? shooterPressedAtMs : callerReceivedAtMs;
-    const latencyMs = Math.max(0, Math.round(effectivePressMs - this.activeAnswerShownAtMs));
+    // The press time was validated above; the arrival time is never substituted for it.
+    const latencyMs = Math.max(0, Math.round(shooterPressedAtMs - this.activeAnswerShownAtMs));
     const transportDelayMs = Math.max(0, Math.round(callerReceivedAtMs - shooterPressedAtMs));
 
     // Before the change-of-mind switch, no lane can score or extend the streak.
     const beforeChange =
         this.roundKind === "change" &&
         this.changeSwitchAtMs !== null &&
-        callerReceivedAtMs < this.changeSwitchAtMs;
+        shooterPressedAtMs < this.changeSwitchAtMs;
     if (lane === expectedLane && !beforeChange) {
       this.streak += 1;
       if (this.streak > this.longestStreak) {
