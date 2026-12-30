@@ -121,12 +121,12 @@ describe("CALLOUT shapes, playtest gating, duration label, export privacy, reloa
 describe("P2 fixes: lane tags follow positions, Caller telemetry is playtest-gated", () => {
       const bodyOf = (html: string) => html.replace(/[\s\S]*<body>|<\/body>[\s\S]*/g, "");
 
-  it("relabels each .lane-tag to KEY n for its new position in applyShapeLayout", () => {
+  it("relabels each .lane-tag to the digit n for its new position in applyShapeLayout", () => {
     const src = shooterSource;
     const fn = src.slice(src.indexOf("function applyShapeLayout"));
     const body = fn.slice(0, fn.indexOf("\n}\n"));
     expect(body).toMatch(/querySelector<HTMLElement>\("\.lane-tag"\)/);
-    expect(body).toMatch(/tag\.textContent = `KEY \$\{i \+ 1\}`/);
+    expect(body).toMatch(/tag\.textContent = String\(i \+ 1\)/);
     expect(body).toMatch(/\(key \$\{i \+ 1\}\)/);
   });
 

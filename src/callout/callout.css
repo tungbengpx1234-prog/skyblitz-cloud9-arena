@@ -588,8 +588,28 @@ body.session-compact .shape-word {
 body.session-compact .lane-block.shape-hidden .shape-slot::after {
   font-size: 48px;
 }
+/* Shooter key digit: just 1-4 (never "KEY n", since KEY is also a shape name), tied to the position. */
+#shooter-lanes .lane-tag {
+  font-size: 36px;
+  line-height: 1;
+  min-width: 44px;
+  padding: 3px 12px;
+  font-family: var(--font-mono), monospace;
+}
 body.session-compact #shooter-lanes .lane-tag {
-  display: none;
+  display: inline-block;
+  font-size: clamp(32px, 5vh, 40px);
+}
+/* The "?" of a hidden shape is drawn over the slot instead of after it, so the key digit stays inside the card. */
+#shooter-lanes .lane-block.shape-hidden .shape-slot {
+  position: relative;
+}
+#shooter-lanes .lane-block.shape-hidden .shape-slot::after {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Caller command line: the most important instruction, directly above the four shapes. */
