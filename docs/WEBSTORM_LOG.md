@@ -62,3 +62,30 @@ All times Asia/Saigon (UTC+7), 30/12/2026. Written while working, not reconstruc
 | 08:06 | Run Configuration "Production Build" | npm run build succeeded; Vite built in 335ms, exit code 0. |
 | 08:07 | Code → Inspect Code (whole project) | 176 findings: 57 warnings, 15 weak warnings, 7 grammar errors, 91 typos, 6 style suggestions. No errors listed. Nothing auto-fixed. |
 | 08:08 | Git tool window → Log | Selected the six commits 72090b6 through eb41c7f on top of ea04dfb (25 changed files); viewed the src/callout/engine.ts diff of 72090b6. |
+
+## Pace fix 30/12 (Claude 8208095270)
+
+| Time (UTC+7) | IDE feature | Result |
+|---|---|---|
+| 10:06–10:07 | Editor, src/callout/engine.ts | Reviewed PACE linear ramp and changed it: normal 1500→950 ms became 3000→1800 ms; HOLD 850→650 ms became 1900→1500 ms; gap 30→10 ms became 350→200 ms. The reviewer described a decreasing ramp, and PACE already shrinks linearly over the match, so each first value was used as the start and each second value as the end/floor. Tiers changed from ACE 3600, GOLD 2600, SILVER 1700, BRONZE 900 to 7000, 5500, 4000, 2000. |
+| 10:08 | Editor, src/callout/engine.ts | Shooter presses during the first 350 ms of each round are ignored without penalty. |
+| 10:09–10:11 | Run Configuration "Vitest Unit Tests"; Editor | Initial run failed because existing tests relied on old timing and tiers. Updated those tests and added tests for a late press ignored on a HOLD round and for a perfect pair with 1300 ms latency hitting at least 90% of non-HOLD rounds. |
+| 10:12 | Run Configurations "Vitest Unit Tests" and "Production Build" | 9 files, 64/64 tests passed; production build succeeded. |
+| 10:13–10:14 | Editor | Enabled ?playtest=1 by default for both URLs in the external package's serve-callout.ps1; added result-export instructions to its HUONG-DAN.txt and to README.md. |
+| 10:15 | Code → Inspect Code (src/callout) | 22 warnings, 4 weak warnings, 1 grammar error, 13 typos, 1 style suggestion. |
+| 10:16 | Commit tool window | Committed gameplay changes as 6d12719 and tests as 49a9fe6; excluded .idea files. |
+| 10:16–10:18 | Inspections panel; Editor quick-fixes | Inlined redundant cleanedPair in engine.ts; made rng, fixedSeed, injectedRng and forcedVariants readonly (typed injectedRng as boolean to satisfy the build); removed unused SHAPE_NAMES from types.ts; simplified redundant conditions in canSendGameTraffic in sync.ts; added generic fallback fonts to CSS font-family declarations. Skipped typos, grammar and remaining CSS warnings. |
+| 10:19–10:20 | Run Configurations; rerun inspections | An intermediate production build failed on injectedRng readonly typing; fixed it. Final run: 64/64 tests passed and production build succeeded. Reinspection: 11 CSS warnings, 1 grammar error, 13 typos, 1 style suggestion; no JavaScript or TypeScript findings. |
+
+## Updated review 30/12 (Claude 8208514533)
+
+| Time (UTC+7) | IDE feature | Result |
+|---|---|---|
+| 10:23 | Editor | Retained the earlier pace, 350 ms input-ignore window, tiers, playtest default and inspection fixes. |
+| 10:24 | Editor, src/callout/engine.ts | Before the 500 ms change-of-mind switch, every shot is wrong: the original decoy costs 200 and any other cell is a normal wrong shot. |
+| 10:24–10:25 | Editor, src/callout/seed.ts | Round 1 is always normal; rounds 2–5 contain at least one HOLD and one change-of-mind round at seed-chosen positions. |
+| 10:25–10:26 | Editor | Removed shiftPulseSeq and the Shooter gold border, leaving the change cue to the Caller. Set hidden-shape aria-label to "Hidden shape, key N" and restore the normal label when unhidden. Added both practice instruction lines to the Caller and Shooter practice panels. |
+| 10:26 | Run Configuration "Vitest Unit Tests" | 5 tests failed and 59 passed because existing tests expected fixed opening rounds or the Shooter pulse. |
+| 10:27–10:29 | Editor, tests | Updated existing tests and added tests for 499 ms and 500 ms, seeded opening rounds, and skipping round 2. |
+| 10:30 | Run Configurations "Vitest Unit Tests" and "Production Build" | 9 files, 68/68 tests passed; production build succeeded, both with exit code 0. |
+| 10:31 | Editor, Commit tool window | Recorded the updated review and prepared logical local commits, excluding .idea files. No push. |

@@ -55,6 +55,12 @@ npm run test:e2e   # Playwright dual-window booth soak & Monitor 2 sync test
 
 ---
 
+## SKYBLITZ CALLOUT Playtest and Results Export
+
+In the packaged Windows build, double-click `MO-CALLOUT.bat`. It opens both the Shooter and Caller screens with `?playtest=1` by default. When running locally, open `http://localhost:5173/callout-caller.html?playtest=1`.
+
+After a match ends, scroll down in the Caller window to **Call-to-shot time Log & JSON Export** and click **Export Last Match JSON**. The browser saves `skyblitz-callout-<matchId>.json` to your Downloads folder. To export every match in the current session, click **Export Session JSON**.
+
 ## License
 
 Released under the [MIT License](./LICENSE).
