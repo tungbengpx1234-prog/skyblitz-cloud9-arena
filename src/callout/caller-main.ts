@@ -3,7 +3,7 @@ import {
   parseCalloutConfigFromSearch,
   serializeCalloutConfigToQuery,
 } from "./config";
-import { CALLER_ROLE_LINE, CalloutEngine } from "./engine";
+import { CALLER_ROLE_LINE, CalloutEngine, PACE } from "./engine";
 import { buildMatchExportPayload, buildSessionExportPayload } from "./latency";
 import {
   appendSessionMatch,
@@ -100,7 +100,7 @@ function populateConfigInputs(): void {
   const c = engine.getConfig();
   cadenceInput.value = String(c.laneChangeCadenceMs);
   spacingInput.value = String(c.targetSpacingMs);
-  timeoutInput.value = String(c.roundTimeoutMs);
+  timeoutInput.value = `${PACE.timeoutStartMs}→${PACE.timeoutEndMs} / H ${PACE.holdTimeoutStartMs}→${PACE.holdTimeoutEndMs}`;
   durationInput.value = String(c.matchDurationSec);
   autoResetInput.value = String(c.autoResetSec);
 }
@@ -521,7 +521,6 @@ applyConfigBtn.addEventListener("click", () => {
   const updated = engine.updateConfig({
     laneChangeCadenceMs: Number(cadenceInput.value),
     targetSpacingMs: Number(spacingInput.value),
-    roundTimeoutMs: Number(timeoutInput.value),
     matchDurationSec: Number(durationInput.value),
     autoResetSec: Number(autoResetInput.value),
   });

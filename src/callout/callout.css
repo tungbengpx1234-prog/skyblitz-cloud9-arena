@@ -630,3 +630,8 @@ body.session-compact #shooter-lanes .lane-tag {
 body.session-compact .caller-command {
   min-height: 56px;
 }
+
+/* Playtest Round Timeout readout shows the pace ramp; keep it legible inside the field. */
+#cfg-timeout {
+  font-size: 12px;
+}
