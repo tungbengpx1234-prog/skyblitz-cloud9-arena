@@ -14,7 +14,7 @@ import {
 } from "./pair-leaderboard";
 import { renderShapeSlots, shapeName, shapeSvg } from "./shapes";
 import { CalloutSyncChannel } from "./sync";
-import { CALLER_RELOAD_NOTICE, isPlaytestMode, startButtonLabel, wasPageReloaded } from "./ui-helpers";
+import { CALLER_RELOAD_NOTICE, callerCommand, isPlaytestMode, startButtonLabel, wasPageReloaded } from "./ui-helpers";
 import { LANES, LANE_SHAPES, type CalloutMatchSummary, type LaneId } from "./types";
 
 
@@ -353,6 +353,35 @@ function broadcastAndRender(nowMs: number): void {
       resultEl.hidden = true;
     }
   }
+
+  // Big Caller command line directly above the four shapes (practice and play only).
+  const commandEl = document.getElementById("caller-command");
+  if (commandEl) {
+    const inSession = callerState.status === "practice" || callerState.status === "playing";
+    commandEl.hidden = !inSession;
+    if (inSession) {
+      const cmd = callerCommand({
+        status: callerState.status,
+        roundActive: callerState.roundActive,
+        roundKind: callerState.roundKind,
+        holdActive: callerState.holdActive,
+        shiftedCount: callerState.shiftedCount,
+        previousLane: callerState.previousLane,
+        currentTargetLane: callerState.currentTargetLane,
+        secondTargetLane: callerState.secondTargetLane,
+        secondTargetVisible: callerState.secondTargetVisible,
+        oneWordOnly: callerState.oneWordOnly,
+        lanes: callerState.lanes,
+        practiceStep: callerState.practice?.step ?? null,
+        lastFeedback: callerState.lastFeedback,
+      });
+      commandEl.className = `caller-command ${cmd.kind}`;
+      commandEl.textContent = cmd.text;
+    }
+  }
+  // The small cue badge repeats the command; hide it while the big command line is shown.
+  cueEl.style.visibility =
+    callerState.status === "practice" || callerState.status === "playing" ? "hidden" : "";
 
   // Lanes view
   for (const laneInfo of callerState.lanes) {

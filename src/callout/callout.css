@@ -591,3 +591,42 @@ body.session-compact .lane-block.shape-hidden .shape-slot::after {
 body.session-compact #shooter-lanes .lane-tag {
   display: none;
 }
+
+/* Caller command line: the most important instruction, directly above the four shapes. */
+.caller-command {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 3px solid var(--panel-border);
+  background: #0f172a;
+  font-family: var(--font-mono), monospace;
+  font-size: clamp(32px, 6vh, 52px);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  padding: 4px 12px;
+  text-align: center;
+}
+.caller-command.say {
+  color: #86efac;
+  border-color: #22c55e;
+}
+.caller-command.hold {
+  color: #0f172a;
+  background: #facc15;
+  border-color: #fde047;
+}
+.caller-command.changed {
+  color: #fde68a;
+  border-color: #f59e0b;
+  background: #451a03;
+}
+.caller-command.idle {
+  color: var(--muted);
+  font-size: clamp(22px, 4vh, 32px);
+}
+body.session-compact .caller-command {
+  min-height: 56px;
+}
