@@ -538,14 +538,14 @@ body.session-compact .practice-kicker {
   font-size: 11px;
 }
 body.session-compact .practice-role {
-  font-size: 18px;
+  font-size: 28px;
   line-height: 1.15;
   margin: 1px 0;
 }
 body.session-compact .practice-progress,
 body.session-compact .practice-skip {
   display: inline-block;
-  font-size: 13px;
+  font-size: 16px;
   margin: 0 8px;
 }
 body.session-compact .practice-skip kbd {
