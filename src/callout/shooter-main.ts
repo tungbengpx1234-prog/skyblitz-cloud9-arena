@@ -3,6 +3,7 @@ import { CalloutSyncChannel } from "./sync";
 import { renderShapeSlots, shapeName } from "./shapes";
 import { SHOOTER_ROLE_LINE } from "./engine";
 import { LANES, type LaneId, type ShooterPublicState } from "./types";
+import { shooterBadge } from "./ui-helpers";
 
 const params = new URLSearchParams(window.location.search);
 const room = (params.get("room") ?? "skyblitz-callout").trim() || "skyblitz-callout";
@@ -155,37 +156,14 @@ function renderState(): void {
     stageEl.textContent = `${st.stageTitle} · ROUND #${st.roundNumber}${stepSuffix} · PACE ${st.paceLevel}/5${fin}`;
   }
 
-  feedbackEl.className = "feedback-badge";
-  if (st.status === "finished") {
-    feedbackEl.textContent = `TIER: ${st.summary?.tier ?? "ROOKIE"}`;
-  } else
-  if (st.lastFeedback === "HOLD_OK") {
-    feedbackEl.classList.add("hold");
-    feedbackEl.textContent = "HOLD KEPT (+50)";
-  } else if (st.lastFeedback === "HOLD_FAIL") {
-    feedbackEl.classList.add("wrong");
-    feedbackEl.textContent = "SHOT ON A HOLD (-300, STREAK RESET)";
-  } else if (st.lastFeedback === "PRACTICE_OK") {
-    feedbackEl.classList.add("hit");
-    feedbackEl.textContent = "PRACTICE: CORRECT!";
-  } else if (st.lastFeedback === "PRACTICE_RETRY") {
-    feedbackEl.classList.add("wrong");
-    feedbackEl.textContent = "PRACTICE: NOT THAT ONE — LISTEN AGAIN";
-  } else if (st.lastFeedback === "HIT" || st.lastFeedback === "STEP_1_OK") {
-    feedbackEl.classList.add("hit");
-    feedbackEl.textContent = st.lastFeedback === "STEP_1_OK" ? "TARGET #1 HIT! NEXT!" : "HIT!";
-  } else if (st.lastFeedback === "WRONG") {
-    feedbackEl.classList.add("wrong");
-    feedbackEl.textContent = "WRONG SHAPE (-150, STREAK RESET)";
-  } else if (st.lastFeedback === "TIMEOUT") {
-    feedbackEl.classList.add("warn");
-    feedbackEl.textContent = "ROUND TIMEOUT";
-  } else if (st.lastFeedback === "PAUSED") {
-    feedbackEl.classList.add("wrong");
-    feedbackEl.textContent = "PAUSED";
-  } else {
-    feedbackEl.textContent = st.status === "playing" ? "LISTEN & SHOOT" : "READY";
-  }
+  const badge = shooterBadge({
+    status: st.status,
+    roundActive: st.roundActive,
+    lastFeedback: st.lastFeedback,
+    tier: st.summary?.tier ?? null,
+  });
+  feedbackEl.className = badge.tone ? `feedback-badge ${badge.tone}` : "feedback-badge";
+  feedbackEl.textContent = badge.text;
 
   if (st.status === "disconnected" || !peerConnected) {
     alertBanner.textContent =

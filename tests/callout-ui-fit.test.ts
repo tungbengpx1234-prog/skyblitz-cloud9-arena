@@ -3,7 +3,7 @@ import callerHtml from "../callout-caller.html?raw";
 import shooterHtml from "../callout-shooter.html?raw";
 import { describe, expect, it } from "vitest";
 import { CalloutEngine } from "../src/callout/engine";
-import { callerCommand, type CallerCommandInput } from "../src/callout/ui-helpers";
+import { callerCommand, shooterBadge, type CallerCommandInput } from "../src/callout/ui-helpers";
 import { LANE_SHAPES, type LaneId } from "../src/callout/types";
 
 function started(seed: number) {
@@ -94,5 +94,41 @@ describe("caller command line", () => {
     const c = e.getCallerSnapshot(1600);
     expect(c.status).toBe("practice");
     expect(callerCommand(input(c))).toEqual({ text: `SAY: ${shapeOf(c.currentTargetLane)}`, kind: "say" });
+  });
+});
+
+describe("shooter badge", () => {
+  it("shows HOLD KEPT between rounds but resets to LISTEN & SHOOT when the next round starts", () => {
+    const e = started(3);
+    const h = advanceTo(e, (c) => c.roundActive && c.roundKind === "hold");
+    let keptAt: number | null = null;
+    for (let t = h.now; t < h.now + 4000; t += 10) {
+      e.tick(t);
+      const s = e.getShooterSnapshot(t);
+      if (!s.roundActive && s.lastFeedback === "HOLD_OK" && keptAt === null) {
+        keptAt = t;
+        expect(shooterBadge({ status: s.status, roundActive: s.roundActive, lastFeedback: s.lastFeedback }).text).toBe(
+          "HOLD KEPT (+50)"
+        );
+      }
+      if (keptAt !== null && s.roundActive && s.roundNumber > h.c.roundNumber) {
+        expect(s.lastFeedback).toBe("HOLD_OK");
+        expect(shooterBadge({ status: s.status, roundActive: s.roundActive, lastFeedback: s.lastFeedback })).toEqual({
+          text: "LISTEN & SHOOT",
+          tone: "",
+        });
+        return;
+      }
+    }
+    throw new Error("no HOLD KEPT followed by a new round");
+  });
+
+  it("keeps STEP_1_OK inside an active pair round and the tier when finished", () => {
+    expect(shooterBadge({ status: "playing", roundActive: true, lastFeedback: "STEP_1_OK" }).text).toBe(
+      "TARGET #1 HIT! NEXT!"
+    );
+    expect(shooterBadge({ status: "playing", roundActive: true, lastFeedback: "HIT" }).text).toBe("LISTEN & SHOOT");
+    expect(shooterBadge({ status: "finished", roundActive: false, lastFeedback: "HIT", tier: "ACE" }).text).toBe("TIER: ACE");
+    expect(shooterBadge({ status: "waiting", roundActive: false, lastFeedback: "NONE" }).text).toBe("READY");
   });
 });

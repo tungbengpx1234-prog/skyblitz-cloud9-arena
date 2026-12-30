@@ -86,3 +86,46 @@ export function callerCommand(st: CallerCommandInput): CallerCommand {
       return { text: st.status === "playing" ? "NEXT ROUND…" : "", kind: "idle" };
   }
 }
+
+export interface ShooterBadge {
+  text: string;
+  tone: "" | "hit" | "wrong" | "warn" | "hold";
+}
+
+/**
+ * Shooter feedback badge. The engine keeps the previous round's result until the next shot,
+ * so while a new round is active that stale result is ignored and the badge reads "LISTEN & SHOOT".
+ * STEP_1_OK is the only result produced inside a round that is still active (pair rounds).
+ */
+export function shooterBadge(st: {
+  status: string;
+  roundActive: boolean;
+  lastFeedback: string;
+  tier?: string | null;
+}): ShooterBadge {
+  if (st.status === "finished") return { text: `TIER: ${st.tier ?? "ROOKIE"}`, tone: "" };
+  const inRound = (st.status === "playing" || st.status === "practice") && st.roundActive;
+  const fb = inRound && st.lastFeedback !== "STEP_1_OK" ? "NONE" : st.lastFeedback;
+  switch (fb) {
+    case "HOLD_OK":
+      return { text: "HOLD KEPT (+50)", tone: "hold" };
+    case "HOLD_FAIL":
+      return { text: "SHOT ON A HOLD (-300, STREAK RESET)", tone: "wrong" };
+    case "PRACTICE_OK":
+      return { text: "PRACTICE: CORRECT!", tone: "hit" };
+    case "PRACTICE_RETRY":
+      return { text: "PRACTICE: NOT THAT ONE — LISTEN AGAIN", tone: "wrong" };
+    case "HIT":
+      return { text: "HIT!", tone: "hit" };
+    case "STEP_1_OK":
+      return { text: "TARGET #1 HIT! NEXT!", tone: "hit" };
+    case "WRONG":
+      return { text: "WRONG SHAPE (-150, STREAK RESET)", tone: "wrong" };
+    case "TIMEOUT":
+      return { text: "ROUND TIMEOUT", tone: "warn" };
+    case "PAUSED":
+      return { text: "PAUSED", tone: "wrong" };
+    default:
+      return { text: st.status === "playing" || st.status === "practice" ? "LISTEN & SHOOT" : "READY", tone: "" };
+  }
+}
