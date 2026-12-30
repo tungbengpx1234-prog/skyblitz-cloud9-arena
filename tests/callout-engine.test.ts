@@ -94,15 +94,15 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
         pairSeen = true;
         expect(c.secondTargetVisible).toBe(false);
         const lane1 = c.currentTargetLane!;
-        now += 700;
+        now += 320; // target #2 unlocks after min(targetSpacingMs, 300)
         engine.tick(now);
         const both = engine.getCallerSnapshot(now);
         expect(both.secondTargetVisible).toBe(true);
         const lane2 = both.secondTargetLane!;
         expect(lane2).not.toBe(lane1);
-        expect(engine.handleShooterShot(lane1, now + 300, now + 302)).toEqual({ accepted: true, outcome: "hit" });
-        expect(engine.getShooterSnapshot(now + 302).completedSteps).toBe(1);
-        expect(engine.handleShooterShot(lane2, now + 750, now + 752)).toEqual({ accepted: true, outcome: "hit" });
+        expect(engine.handleShooterShot(lane1, now + 100, now + 102)).toEqual({ accepted: true, outcome: "hit" });
+        expect(engine.getShooterSnapshot(now + 102).completedSteps).toBe(1);
+        expect(engine.handleShooterShot(lane2, now + 300, now + 302)).toEqual({ accepted: true, outcome: "hit" });
         break;
       }
       if (c.roundActive && c.currentTargetLane) {

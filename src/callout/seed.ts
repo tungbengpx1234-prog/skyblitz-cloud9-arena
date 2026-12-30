@@ -104,8 +104,8 @@ function openingKind(index: number, rng: () => number): RoundKind {
 
 function middleKind(rng: () => number): RoundKind {
   const r = rng();
-  if (r < 0.22) return "hold";
-  if (r < 0.5) return "change";
+  if (r < 0.12) return "hold";
+  if (r < 0.33999999999999997) return "change";
   return "normal";
 }
 
@@ -113,7 +113,7 @@ function finalKind(rng: () => number, variants: readonly FinalVariant[]): RoundK
   const dense = variants.includes("denseHold");
   const pair = variants.includes("pair");
   const r = rng();
-  const holdP = dense ? 0.5 : 0.18;
+  const holdP = dense ? 0.5 : 0.10;
   const pairP = pair ? 0.4 : 0;
   const changeP = 0.22;
   if (r < holdP) return "hold";

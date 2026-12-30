@@ -70,12 +70,12 @@ export function tierForScore(score: number): PairTier {
 
 /** Pace: round timeout and gap shrink linearly over the match (pace speeds up over the 60 s). */
 export const PACE = {
-  timeoutStartMs: 2400,
-  timeoutEndMs: 1500,
-  holdTimeoutStartMs: 2000,
-  holdTimeoutEndMs: 1400,
-  gapStartMs: 140,
-  gapEndMs: 60,
+  timeoutStartMs: 1500,
+  timeoutEndMs: 950,
+  holdTimeoutStartMs: 850,
+  holdTimeoutEndMs: 650,
+  gapStartMs: 30,
+  gapEndMs: 10,
 } as const;
 
 function lerp(a: number, b: number, f: number): number {
