@@ -466,6 +466,8 @@ describe("reconnect and new round", () => {
     const c = p.engine.getCallerSnapshot(p.clock.now);
     p.caller.send({ type: "SHOOTER_STATE", room: p.room, state: p.engine.getShooterSnapshot(p.clock.now), sentAtMs: p.clock.now });
     pump();
+    advance(p, 400); // Let the round's initial input-ignore window pass.
+    pump();
     p.shooter.send({
       type: "SHOOTER_SHOT",
       room: p.room,

@@ -43,7 +43,7 @@ describe("CalloutEngine core mechanics, fairness & anti-leakage", () => {
     expect(engine.getCallerSnapshot(shotAt + 2).lastLatencyMs).toBe(550);
 
     // Round 2 is the opening HOLD round: no real target on the Caller screen.
-    now = shotAt + 2 + 300;
+    now = shotAt + 2 + 350;
     engine.tick(now);
     const hold = engine.getCallerSnapshot(now);
     expect(hold.roundKind).toBe("hold");

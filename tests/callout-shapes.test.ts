@@ -45,16 +45,18 @@ describe("CALLOUT shapes, playtest gating, duration label, export privacy, reloa
     const orderOf = () => engine.getShooterSnapshot(now).lanes.map((l) => l.lane).join("");
     const shootThrough = () => {
       // Resolve the round with correct shots, then advance to the next round.
-      for (let guard = 0; guard < 3; guard++) {
+      const round = engine.getCallerSnapshot(now).roundNumber;
+      const roundStart = now;
+      for (let guard = 0; guard < 100; guard++) {
         const c = engine.getCallerSnapshot(now);
-        if (!c.roundActive || !c.currentTargetLane) break;
+        if (c.roundActive && c.roundNumber !== round) break;
+        if (c.roundActive && c.currentTargetLane && now - roundStart >= 350 &&
+            !(c.roundKind === "change" && c.changePending)) {
+          engine.handleShooterShot(c.currentTargetLane, now, now);
+        }
         now += 50;
-        engine.handleShooterShot(c.currentTargetLane, now, now);
-        now += 1000; // let Stage 3 target #2 unlock
         engine.tick(now);
       }
-      now += 150;
-      engine.tick(now);
     };
 
     expect(orderOf()).toBe("ABCD");

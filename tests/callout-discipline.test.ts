@@ -3,7 +3,7 @@ import shooterSource from "../src/callout/shooter-main.ts?raw";
 import shooterHtml from "../callout-shooter.html?raw";
 import callerHtml from "../callout-caller.html?raw";
 import { describe, expect, it } from "vitest";
-import { CALLOUT_SCORING, CALLER_ROLE_LINE, CalloutEngine, SHOOTER_ROLE_LINE, tierForScore } from "../src/callout/engine";
+import { CALLOUT_SCORING, CALLER_ROLE_LINE, CalloutEngine, PACE, SHOOTER_ROLE_LINE, tierForScore } from "../src/callout/engine";
 import { FINAL_VARIANTS, buildMatchPlan, freshSeed } from "../src/callout/seed";
 import { LANES, type LaneId } from "../src/callout/types";
 
@@ -103,9 +103,9 @@ describe("HOLD rounds", () => {
     const h = advanceTo(e, (c) => c.roundActive && c.roundKind === "hold");
     expect(h.c.currentTargetLane).toBeNull();
     const before = h.c.score;
-    const res = e.handleShooterShot("A", h.now + 100, h.now + 100);
+    const res = e.handleShooterShot("A", h.now + 400, h.now + 400);
     expect(res).toEqual({ accepted: true, outcome: "wrong" });
-    const after = e.getCallerSnapshot(h.now + 100);
+    const after = e.getCallerSnapshot(h.now + 400);
     expect(before - after.score).toBe(Math.min(before, CALLOUT_SCORING.HOLD_PENALTY));
     expect(CALLOUT_SCORING.HOLD_PENALTY).toBeGreaterThan(CALLOUT_SCORING.WRONG_PENALTY);
     expect(after.lastFeedback).toBe("HOLD_FAIL");
@@ -114,7 +114,7 @@ describe("HOLD rounds", () => {
     const h2 = advanceTo(e2, (c) => c.roundActive && c.roundKind === "hold");
     const s0 = h2.c.score;
     let ok = false;
-    for (let t = h2.now; t < h2.now + 2000; t += 10) {
+    for (let t = h2.now; t <= h2.now + 2000; t += 10) {
       e2.tick(t);
       if (e2.getCallerSnapshot(t).lastFeedback === "HOLD_OK") {
         ok = true;
@@ -329,7 +329,14 @@ describe("leak check", () => {
 describe("tiers and pace", () => {
   it("ranks the pair into a tier at the end", () => {
     expect(tierForScore(0)).toBe("ROOKIE");
-    expect(tierForScore(5000)).toBe("ACE");
+    expect(tierForScore(1999)).toBe("ROOKIE");
+    expect(tierForScore(2000)).toBe("BRONZE");
+    expect(tierForScore(3999)).toBe("BRONZE");
+    expect(tierForScore(4000)).toBe("SILVER");
+    expect(tierForScore(5499)).toBe("SILVER");
+    expect(tierForScore(5500)).toBe("GOLD");
+    expect(tierForScore(6999)).toBe("GOLD");
+    expect(tierForScore(7000)).toBe("ACE");
     const s = playCorrect(started(21)).getCallerSnapshot(61001).summary!;
     expect(s.tier).toBe(tierForScore(s.score));
   });
@@ -339,6 +346,83 @@ describe("tiers and pace", () => {
     const p1 = e.getShooterSnapshot(1000).paceLevel;
     playCorrect(e, 400);
     expect(p1).toBe(1);
+  });
+});
+
+describe("pace fix 30/12", () => {
+  it("ignores a late press from the previous round at the start of a HOLD round", () => {
+    const e = started(5);
+    const first = e.getCallerSnapshot(1000);
+    expect(first.roundKind).toBe("normal");
+    expect(e.handleShooterShot(first.currentTargetLane!, 1600, 1600)).toEqual({ accepted: true, outcome: "hit" });
+
+    let holdStart = 1600;
+    for (holdStart = 1601; holdStart < 3000; holdStart++) {
+      e.tick(holdStart);
+      if (e.getCallerSnapshot(holdStart).roundActive) break;
+    }
+    const hold = e.getCallerSnapshot(holdStart);
+    expect(hold.roundNumber).toBe(2);
+    expect(hold.roundKind).toBe("hold");
+
+    for (const offset of [0, 100, 349]) {
+      const at = holdStart + offset;
+      expect(e.handleShooterShot(first.currentTargetLane!, holdStart - 1, at)).toEqual({ accepted: false });
+      const after = e.getCallerSnapshot(at);
+      expect(after.roundActive).toBe(true);
+      expect(after.score).toBe(hold.score);
+      expect(after.wrongShots).toBe(hold.wrongShots);
+      expect(after.streak).toBe(hold.streak);
+    }
+
+    e.tick(holdStart + PACE.holdTimeoutStartMs);
+    e.tick(61001);
+    const summary = e.getCallerSnapshot(61001).summary!;
+    const turn = summary.turns.find((t) => t.roundNumber === 2)!;
+    expect(turn.outcome).toBe("hold_ok");
+    expect(turn.pointsDelta).toBe(CALLOUT_SCORING.HOLD_BONUS);
+    expect(summary.holdFails).toBe(0);
+  });
+
+  it("perfect pair with 1300 ms call-to-shot latency hits at least 90% of non-HOLD rounds", () => {
+    let total = 0;
+    let hits = 0;
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const rounds = new Map<number, string>();
+      const e = started(seed);
+      let planned = "";
+      let shotAt: number | null = null;
+      for (let now = 1000; now < 61000; now += 10) {
+        e.tick(now);
+        const c = e.getCallerSnapshot(now);
+        if (c.status !== "playing") break;
+        if (!c.roundActive) continue;
+        rounds.set(c.roundNumber, c.roundKind);
+        if (c.roundKind === "hold" || !c.currentTargetLane) continue;
+        const current = `${c.roundNumber}:${c.lanes.filter((l) => l.isCleared).length}`;
+        if (planned !== current) {
+          planned = `${c.roundNumber}:${c.lanes.filter((l) => l.isCleared).length}`;
+          shotAt = now + 1300;
+        }
+        if (shotAt !== null && now >= shotAt) {
+          e.handleShooterShot(c.currentTargetLane, now, now);
+          shotAt = null;
+        }
+      }
+      e.tick(61001);
+      const final = e.getCallerSnapshot(61001).summary!;
+      for (const [round, kind] of rounds) {
+        if (kind === "hold") continue;
+        const turns = final.turns.filter((t) => t.roundNumber === round);
+        // Exclude the unfinished round at the end of the match.
+        if (turns.length === 0) continue;
+        total++;
+        const last = turns[turns.length - 1];
+        if (last.outcome === "hit" && (kind !== "pair" || last.stepIndex === 2)) hits++;
+      }
+    }
+    expect(total).toBeGreaterThan(0);
+    expect(hits / total).toBeGreaterThanOrEqual(0.9);
   });
 });
 
