@@ -483,7 +483,7 @@ describe("reconnect and new round", () => {
     const c2 = { ...p.engine.getCallerSnapshot(p.clock.now) };
     expect(c2.roundNumber).toBe(c.roundNumber + 1);
     expect(c2.roundActive).toBe(true);
-    // Round 2 of the opening is a HOLD round (no target); let it pass, then shoot the next round.
+    // If round 2 is a HOLD round (no target), let it pass, then shoot the next round.
     if (c2.roundKind === "hold") {
       for (let g = 0; g < 12 && !(c2.roundActive && c2.roundKind !== "hold"); g++) {
         advance(p, 300);
@@ -498,6 +498,17 @@ describe("reconnect and new round", () => {
         p.engine.tick(p.clock.now);
         Object.assign(c2, p.engine.getCallerSnapshot(p.clock.now));
       }
+    }
+    // Round 2 may itself be a change-of-mind round; wait until its target switches.
+    if (c2.roundKind === "change" && c2.changePending) {
+      advance(p, 500);
+      p.engine.tick(p.clock.now);
+      Object.assign(c2, p.engine.getCallerSnapshot(p.clock.now));
+    }
+    if (c2.roundKind === "normal") {
+      advance(p, 350);
+      p.engine.tick(p.clock.now);
+      Object.assign(c2, p.engine.getCallerSnapshot(p.clock.now));
     }
     const hitsBeforeNext = p.engine.getCallerSnapshot(p.clock.now).hits;
     p.caller.send({ type: "SHOOTER_STATE", room: p.room, state: p.engine.getShooterSnapshot(p.clock.now), sentAtMs: p.clock.now });

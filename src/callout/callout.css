@@ -27,7 +27,7 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-sans);
+  font-family: var(--font-sans), sans-serif;
 }
 
 .callout-shell {
@@ -78,7 +78,7 @@ body {
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), monospace;
   background: #0f172a;
   border: 1px solid var(--panel-border);
 }
@@ -157,7 +157,7 @@ body {
 }
 
 .hud-val {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), monospace;
   font-size: 26px;
   font-weight: 900;
   margin-top: 4px;
@@ -182,7 +182,7 @@ body {
 }
 
 .feedback-badge {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), monospace;
   font-size: 15px;
   font-weight: 800;
   padding: 6px 12px;
@@ -281,11 +281,6 @@ button.lane-block:active:not(:disabled) {
   border-color: #f87171;
 }
 
-.lane-block.shift-flash {
-  outline: 5px solid #facc15;
-  outline-offset: 2px;
-}
-
 /* Caller-only block colors */
 .lane-block.caller-decoy {
   background: #1e293b;
@@ -315,7 +310,7 @@ button.lane-block:active:not(:disabled) {
   font-size: 72px;
   font-weight: 900;
   line-height: 1;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), monospace;
 }
 
 .lane-tag {
@@ -367,7 +362,7 @@ button.lane-block:active:not(:disabled) {
   border: 2px solid var(--panel-border);
   border-radius: 6px;
   padding: 8px 10px;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), monospace;
   font-size: 14px;
   font-weight: 700;
 }
@@ -391,7 +386,7 @@ button.lane-block:active:not(:disabled) {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), monospace;
 }
 
 .data-table th,
@@ -430,7 +425,7 @@ button.lane-block:active:not(:disabled) {
   font-size: 30px;
   font-weight: 900;
   letter-spacing: 0.12em;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), monospace;
 }
 
 /* Caller role sentence is the largest text before the match starts */

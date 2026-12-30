@@ -36,7 +36,6 @@ let positionLanes: LaneId[] = [...LANES];
 openCallerLink.href = `./callout-caller.html${window.location.search}`;
 
 let currentState: ShooterPublicState | null = null;
-let lastShiftPulseSeq = 0;
 let peerConnected = false;
 
 const sync = new CalloutSyncChannel({
@@ -90,17 +89,6 @@ function renderConnection(connected: boolean, reason?: string): void {
   } else if (!currentState || currentState.status !== "disconnected") {
     alertBanner.classList.remove("visible");
   }
-}
-
-function triggerShiftFlash(): void {
-  for (const lane of LANES) {
-    laneButtons[lane].classList.add("shift-flash");
-  }
-  window.setTimeout(() => {
-    for (const lane of LANES) {
-      laneButtons[lane].classList.remove("shift-flash");
-    }
-  }, 240);
 }
 
 /** Moves each shape (drawing + word) to the position given by the Caller snapshot. */
@@ -206,11 +194,6 @@ function renderState(): void {
     alertBanner.classList.remove("visible");
   }
 
-  if (st.shiftPulseSeq > lastShiftPulseSeq) {
-    lastShiftPulseSeq = st.shiftPulseSeq;
-    triggerShiftFlash();
-  }
-
   for (const laneInfo of st.lanes) {
     const btn = laneButtons[laneInfo.lane];
     const canShoot = peerConnected && (st.status === "playing" || st.status === "practice") && laneInfo.active;
@@ -224,6 +207,11 @@ function renderState(): void {
       btn.classList.add("state-wrong");
     }
     btn.classList.toggle("shape-hidden", laneInfo.hidden === true);
+    const keyNumber = positionLanes.indexOf(laneInfo.lane) + 1;
+    btn.setAttribute(
+        "aria-label",
+        laneInfo.hidden === true ? `Hidden shape, key ${keyNumber}` : `${shapeName(laneInfo.lane)} (key ${keyNumber})`
+    );
   }
 
   if (st.status === "finished" && st.summary) {

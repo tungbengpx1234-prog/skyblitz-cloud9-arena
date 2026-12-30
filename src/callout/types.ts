@@ -13,8 +13,6 @@ export const LANE_SHAPES: Readonly<Record<LaneId, ShapeName>> = {
   D: "KEY",
 } as const;
 
-export const SHAPE_NAMES: readonly ShapeName[] = ["MOON", "BOLT", "FISH", "KEY"] as const;
-
 export type CalloutStage = 1 | 2 | 3;
 
 export type CalloutStatus = "waiting" | "practice" | "playing" | "disconnected" | "finished";
@@ -144,7 +142,6 @@ export interface ShooterPublicState {
   roundNumber: number;
   roundActive: boolean;
   /** Increments every time Stage 2 shifts so all 4 blocks flash identically. */
-  shiftPulseSeq: number;
   requiredSteps: 1 | 2;
   completedSteps: number;
   lanes: readonly ShooterPublicLane[];

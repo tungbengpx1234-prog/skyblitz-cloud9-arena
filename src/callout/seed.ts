@@ -89,13 +89,12 @@ export function drawVariants(rng: () => number): FinalVariant[] {
 }
 
 /**
- * Opening block guarantees the interesting rounds appear early:
- * normal, HOLD, change-of-mind, then a seeded mix.
+ * Round 1 is always normal. Rounds 2–5 contain at least one HOLD and one change-of-mind round,
+ * at positions chosen by the seed.
  */
-function openingKind(index: number, rng: () => number): RoundKind {
+function openingKind(index: number, rng: () => number, early: readonly RoundKind[]): RoundKind {
   if (index === 0) return "normal";
-  if (index === 1) return "hold";
-  if (index === 2) return "change";
+  if (index <= 4) return early[index - 1];
   const r = rng();
   if (r < 0.2) return "hold";
   if (r < 0.45) return "change";
@@ -134,12 +133,14 @@ export function buildMatchPlan(seed: number, forced?: readonly FinalVariant[]): 
   const drawn = drawVariants(rng);
   const variants = forced && forced.length > 0 ? [...forced].sort() : drawn;
   let prevOrder: LaneId[] = [...LANES];
+  const openingRng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+  const early: RoundKind[] = shuffle(openingRng, ["hold", "change", middleKind(openingRng), middleKind(openingRng)]);
   // Pre-generate content streams per phase so each phase has its own seeded sequence.
   const streams: Record<PlanPhase, PlannedRound[]> = { opening: [], middle: [], final: [] };
   (Object.keys(streams) as PlanPhase[]).forEach((phase) => {
     for (let i = 0; i < PLAN_LENGTH; i++) {
       const kind =
-        phase === "opening" ? openingKind(i, rng) : phase === "middle" ? middleKind(rng) : finalKind(rng, variants);
+          phase === "opening" ? openingKind(i, rng, early) : phase === "middle" ? middleKind(rng) : finalKind(rng, variants);
       let targets: LaneId[] = [];
       let decoyFirst: LaneId | null = null;
       if (kind === "hold") {

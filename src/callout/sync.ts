@@ -136,9 +136,7 @@ export class CalloutSyncChannel {
   }
 
   private canSendGameTraffic(): boolean {
-    if (this.closed) return false;
-    if (this.role === "caller" && this.ownership !== "owner") return false;
-    return true;
+    return !this.closed && !(this.role === "caller" && this.ownership !== "owner");
   }
 
   start(): void {
