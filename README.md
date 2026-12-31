@@ -31,7 +31,7 @@ CALLOUT is a two-player booth game. The **Caller** sees which shape is real but 
 - **Change of mind.** The real target switches half a second after it appears. The Caller has to correct the call out loud. Shooting the first shape costs up to 200 points.
 - **A different finish.** Each match draws two of five twists for its last stretch: swapped shapes, two targets in order, more HOLD rounds, one hidden shape, or a Caller limited to one word.
 
-The score never drops below zero. Shots in the first 350 milliseconds of a round are ignored, so a late press from the last round is not punished.
+The score never drops below zero, and a press made less than 350 milliseconds into a round is ignored. That forgives a slightly late press from the last round, but not one that comes later.
 
 No microphone, no account and no internet are needed at the booth. The game never records anyone.
 

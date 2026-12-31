@@ -18,7 +18,7 @@ The first version of this repository, a one-player reflex game, was made before 
 ### 1. "More rounds" made the game unplayable
 I asked for 50% more rounds per match. The change delivered at least that at every reaction time we simulated, and every test passed.
 
-Then we replaced the perfect simulated player with one that has a human delay. At 1.3 seconds from call to shot, that pair hit only about a quarter of its targets. The tests had been checking the wrong thing. We slowed the pace in WebStorm, updated the tests that had locked in the old timing, and added one that requires a pair with that delay to hit at least 90%. Two separate simulations now put the current version at 93% and 94%.
+Then we replaced the perfect simulated player with one that has a response delay. With a simulated 1.3-second delay, the pair won only about a quarter of non-HOLD rounds. The tests had been checking the wrong thing. We slowed the pace in WebStorm, updated the tests that had locked in the old timing, and added one that requires a pair with that delay to win at least 90% of non-HOLD rounds. Two separate simulations now put the current version at 93% and 94% of those rounds.
 
 ### 2. A fix removed the key labels
 To fit small laptop screens, one change tightened the layout. All four shapes finally fitted at 680 pixels tall. The same change hid the labels that told the Shooter which key to press. Seventy-five tests passed. A screenshot showed the problem in seconds. Large digits 1–4 are now on every card, with a test that checks each one matches its position.

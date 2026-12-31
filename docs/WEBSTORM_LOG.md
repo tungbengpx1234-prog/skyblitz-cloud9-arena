@@ -157,3 +157,13 @@ The documentation content was prepared outside the IDE. `README.md` was replaced
 Before each of these commits, `diff` confirmed the expected changes, and `npx tsc --noEmit`, `npx vitest run` (12 files, 89/89 tests passed) and `npm run build` passed in the WebStorm built-in terminal.
 
 Commits were made through the WebStorm Commit tool window, excluding `.idea` files. No push.
+
+## Late-press wording and AI_SHOWCASE sync session 31/12/2026 (UTC+7)
+
+A single commit on top of `6156a4c` updated `README.md` line 34 with the wording from `DEVPOST.md` in tung-ai-lab at `4be63499`, replaced `AI_SHOWCASE.md` with an exact copy of `thi-dau/skyblitz/bai-nop-20261231/AI_SHOWCASE.md` at `4be63499`, and appended this log entry to `docs/WEBSTORM_LOG.md`. No game code changed.
+
+The documentation content and the patch `readme-350ms/patches/01-sync-docs-350ms.patch` were prepared outside the IDE. The patch was applied in WebStorm with Git > Patch > Apply Patch, using automated desktop keyboard and mouse actions. A first commit (`b681b72`, never pushed) carried an inaccurate version of this entry; it was amended in WebStorm with this corrected text before any push.
+
+`npx tsc --noEmit`, `npx vitest run` (12 files, 89/89 tests passed) and `npm run build` passed on the prepared files in a separate worktree before the commit, and again on the committed tree in the box shell (outside WebStorm) after it.
+
+This commit was made, and then amended, in the WebStorm GUI through the Commit tool window, excluding `.idea` files. The push is done from the command line because WebStorm's push asks for a GitHub login.
