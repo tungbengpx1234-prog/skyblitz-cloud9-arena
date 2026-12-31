@@ -11,6 +11,13 @@ CALLOUT is a two-player booth game. The **Caller** sees which shape is real but 
 
 ---
 
+## Play in the browser
+
+- **Caller:** GitHub Pages link to be added after merging to main.
+- **Shooter:** GitHub Pages link to be added after merging to main.
+
+---
+
 ## How to play
 
 1. Open the Caller screen (`callout-caller.html`) and the Shooter screen (`callout-shooter.html`) in the same browser on one computer. Put them on two screens, or drag them apart, so the Shooter cannot see the Caller's screen.
@@ -33,10 +40,6 @@ The original one-player, 45-second reflex game is still on the home page (`index
 
 ---
 
-## Windows package
-
-Unzip the package and double-click `MO-CALLOUT.bat`. It opens both the Shooter and Caller screens with `?playtest=1` by default. See `HUONG-DAN.txt` in the package.
-
 ## Run from source
 
 ```bash
@@ -56,16 +59,18 @@ Add `?playtest=1` to the Caller URL to show the playtest panel.
 ```bash
 npm run build      # TypeScript typecheck + Vite production build
 npm test           # Vitest unit tests
-npm run test:e2e   # Playwright booth soak test
+npm run test:e2e   # Playwright booth soak test (one-player game only)
 ```
+
+`npm run test:e2e` tests only the one-player game (`index.html`, `leaderboard.html`), not CALLOUT, and requires Google Chrome at `/usr/bin/google-chrome`.
 
 ## Export results
 
-After a match ends, scroll down in the Caller window to **Call-to-shot time Log & JSON Export** and click **Export Last Match JSON**. The browser saves `skyblitz-callout-<matchId>.json` to your Downloads folder. To export every match in the current session, click **Export Session JSON**.
+The export table is shown only when the Caller is opened with `?playtest=1`. After a match ends, scroll down in the Caller window to **Call-to-shot time Log & JSON Export** and click **Export Last Match JSON**. The browser saves `skyblitz-callout-<matchId>.json` to your Downloads folder. To export every match in the current session, click **Export Session JSON**.
 
 ## How it is built
 
-CALLOUT is TypeScript and Vite with no runtime dependencies. The two windows talk through `BroadcastChannel`, with a `localStorage` fallback. The engine runs on the Caller side, and the Shooter window never receives the answer. If one window closes, the match stops and is not scored. Each match is generated from a fresh seed, shown with the result, so the same round plan can be rebuilt when testing.
+CALLOUT is TypeScript and Vite with no runtime dependencies. The two windows talk through `BroadcastChannel`, with a `localStorage` fallback. The engine runs on the Caller side, and the Shooter window never receives the answer. If the Shooter window closes, the match pauses and no shot counts; when the window is back, the match goes on with the time it had left. If the Caller window closes, the match is over and is not scored. Each match is generated from a fresh seed, shown with the result, so the same round plan can be rebuilt when testing.
 
 The repository began on 18 December with the one-player game. That first version was not built in a JetBrains IDE. Everything in CALLOUT is new.
 
