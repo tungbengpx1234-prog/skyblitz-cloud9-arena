@@ -145,3 +145,15 @@ The documentation content was prepared outside the IDE. `AI_SHOWCASE.md` and `RE
 Before each of these commits, `diff` confirmed the expected changes, and `npx tsc --noEmit`, `npx vitest run` (12 files, 89/89 tests passed) and `npm run build` passed in the WebStorm built-in terminal.
 
 Commits were made through the WebStorm Commit tool window, excluding `.idea` files. No push.
+
+## README fixes session 31/12/2026 (UTC+7)
+
+| Commit | Change | Vitest |
+|---|---|---|
+| 8b0686f | Fixed four places in `README.md`: what happens when a window closes, the scope of `npm run test:e2e`, the `?playtest=1` condition for exporting results, and replacing the Windows package section with a **Play in the browser** placeholder. | 89/89 passed |
+
+The documentation content was prepared outside the IDE. `README.md` was replaced in the WebStorm editor with the full contents of the prepared `readme-fix/steps/step1-readme/README.md` using Paste Simple (Ctrl+Alt+Shift+V). This log entry was prepared as text and appended with Paste Simple. All of these used automated desktop keyboard and mouse actions.
+
+Before each of these commits, `diff` confirmed the expected changes, and `npx tsc --noEmit`, `npx vitest run` (12 files, 89/89 tests passed) and `npm run build` passed in the WebStorm built-in terminal.
+
+Commits were made through the WebStorm Commit tool window, excluding `.idea` files. No push.
