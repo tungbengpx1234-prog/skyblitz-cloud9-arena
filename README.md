@@ -13,8 +13,9 @@ CALLOUT is a two-player booth game. The **Caller** sees which shape is real but 
 
 ## Play in the browser
 
-- **Caller:** GitHub Pages link to be added after merging to main.
-- **Shooter:** GitHub Pages link to be added after merging to main.
+- Open the [Caller screen](https://tungbengpx1234-prog.github.io/skyblitz-cloud9-arena/callout-caller.html) on a computer and click **Open Shooter Window**. Drag the two windows apart, so the Shooter cannot see the Caller's screen, and press **Start 60s Match**.
+- Both windows must be in the same browser on one computer.
+- Playing alone? The one-player mode is on the [home page](https://tungbengpx1234-prog.github.io/skyblitz-cloud9-arena/).
 
 ---
 

@@ -167,3 +167,19 @@ The documentation content and the patch `readme-350ms/patches/01-sync-docs-350ms
 `npx tsc --noEmit`, `npx vitest run` (12 files, 89/89 tests passed) and `npm run build` passed on the prepared files in a separate worktree before the commit, and again on the committed tree in the box shell (outside WebStorm) after it.
 
 This commit was made, and then amended, in the WebStorm GUI through the Commit tool window, excluding `.idea` files. The push is done from the command line because WebStorm's push asks for a GitHub login.
+
+## Homepage CALLOUT and browser links session 31/12/2026 (UTC+7)
+
+A single commit on top of `d876996`, for branch `feat/callout-rework-discipline-20261230`, changes three files:
+
+- `index.html`: adds a large **CALLOUT** block at the top with the line "Two fans, two screens, sixty seconds. One sees the target. The other has the trigger." and a **Play CALLOUT (2 players)** button linking to `./callout-caller.html`. The original game is below it under **One-player mode**. The two small CALLOUT buttons previously in the one-player header are removed because they duplicated the main button and opened their pages in different ways.
+- `README.md`: fills in **Play in the browser** with the Caller link and the **Open Shooter Window** instructions, following the **Try it** section of `DEVPOST.md` in tung-ai-lab at `61d815d4`.
+- `docs/WEBSTORM_LOG.md`: appends this entry.
+
+`callout-*.html` and `src/callout/` are unchanged.
+
+The content and the patch `video-and-form/homepage/patches/01-homepage-callout.patch` were prepared outside the IDE. The patch is applied in WebStorm with Git > Patch > Apply Patch.
+
+`npx tsc --noEmit`, `npx vitest run` (12 files, 89/89 tests passed) and `npm run build` passed on the prepared files in a separate worktree, in the shell outside WebStorm. `npm run test:e2e` failed because the existing test still expects the one-player game to start without practice; the same test failed in the same way on the unchanged `d876996`.
+
+The commit is made in the WebStorm GUI through the Commit tool window, excluding `.idea` files. The push is done from the command line because WebStorm's push asks for a GitHub login.

@@ -3,11 +3,94 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SKYBLITZ · Cloud9 × JetBrains Reflex Arena</title>
+    <title>SKYBLITZ: CALLOUT · Cloud9 × JetBrains</title>
     <link rel="stylesheet" href="/src/styles.css" />
+    <style>
+      .home-shell { height: 100vh; width: 100%; overflow-x: hidden; overflow-y: auto; }
+      .callout-hero {
+        flex-shrink: 0;
+        min-height: clamp(330px, 58vh, 640px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: clamp(28px, 5vh, 64px) 24px;
+        background:
+          radial-gradient(ellipse at 50% 0%, rgba(0, 174, 239, 0.24), transparent 60%),
+          radial-gradient(ellipse at 90% 100%, rgba(124, 92, 255, 0.18), transparent 55%),
+          #040812;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      .callout-hero h1 {
+        margin: 0 0 18px;
+        font-size: clamp(56px, 9vh, 116px);
+        font-weight: 900;
+        letter-spacing: -0.035em;
+        line-height: 1;
+        background: linear-gradient(90deg, #ffffff 0%, #8ce4ff 60%, #a78bfa 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        padding-bottom: 4px;
+      }
+      .callout-hero p {
+        max-width: 1500px;
+        margin: 0 0 30px;
+        color: var(--text-main);
+        font-size: clamp(17px, 1.65vw, 28px);
+        line-height: 1.4;
+        text-wrap: balance;
+      }
+      .callout-hero .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px 42px;
+        font-size: clamp(17px, 1.3vw, 23px);
+        text-decoration: none;
+      }
+      .callout-hero .btn-primary:focus-visible {
+        outline: 3px solid var(--c9-cyan);
+        outline-offset: 4px;
+      }
+      .one-player-heading {
+        flex-shrink: 0;
+        width: 100%;
+        padding: 22px 18px 16px;
+        color: var(--text-main);
+        font-size: 24px;
+        font-weight: 800;
+        background: var(--bg-deep);
+      }
+      .home-shell > .arena-wrapper {
+        flex: 0 0 auto;
+        height: calc(100vh - 68px);
+        min-height: 560px;
+      }
+      /* Give the one-player game the full window once it starts. */
+      .home-shell:has(#start-overlay.hidden) > .callout-hero,
+      .home-shell:has(#start-overlay.hidden) > .one-player-heading {
+        display: none;
+      }
+      @media (max-width: 820px) {
+        .hud-bar { flex-wrap: wrap; }
+        .hud-actions { flex-wrap: wrap; }
+        .callout-hero p { text-wrap: wrap; }
+      }
+    </style>
   </head>
   <body>
-    <div class="app-shell">
+    <div class="app-shell home-shell">
+      <section class="callout-hero" aria-labelledby="callout-home-title">
+        <div class="kicker">SKYBLITZ · TWO-PLAYER MODE</div>
+        <h1 id="callout-home-title">CALLOUT</h1>
+        <p>Two fans, two screens, sixty seconds. One sees the target. The other has the trigger.</p>
+        <a class="btn-primary" href="./callout-caller.html" id="play-callout-btn">Play CALLOUT (2 players)</a>
+      </section>
+
+      <h2 class="one-player-heading" id="one-player-heading">One-player mode</h2>
+
       <header class="hud-bar">
         <div class="brand-group">
           <div class="brand-badge">SB</div>
@@ -41,12 +124,6 @@
         </div>
 
         <div class="hud-actions">
-          <a class="icon-btn" href="./callout-shooter.html" id="open-callout-shooter-btn">
-            🎯 2P CALLOUT (Shooter)
-          </a>
-          <a class="icon-btn" href="./callout-caller.html" target="_blank" rel="noopener" id="open-callout-caller-btn">
-            📣 2P CALLOUT (Caller)
-          </a>
           <a class="icon-btn" href="./leaderboard.html" target="_blank" rel="noopener" id="open-board-btn">
             📺 Monitor 2 Board
           </a>
@@ -79,7 +156,7 @@
       <section class="overlay" id="start-overlay">
           <div class="panel">
             <div class="kicker">⚡ CLOUD9 × JETBRAINS · EVENT BOOTH EDITION</div>
-            <h1 class="hero-title">SKYBLITZ: REFLEX ARENA</h1>
+            <h2 class="hero-title">SKYBLITZ: REFLEX ARENA</h2>
             <p class="hero-desc">
               Mouse-only esports flick-shot &amp; reaction drill built for live event booths.
               Zero tutorial — lock your callsign, click Play, and chase the #1 spot on Monitor 2.
