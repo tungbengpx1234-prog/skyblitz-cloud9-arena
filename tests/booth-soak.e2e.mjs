@@ -7,6 +7,7 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 function startPreviewServer() {
   const proc = spawn("npx", ["vite", "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"], {
     stdio: "pipe",
+    detached: true,
   });
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Preview server startup timeout")), 15000);
@@ -54,6 +55,10 @@ async function run() {
       await kiosk.fill("#callsign-input", fan);
       await kiosk.click("#mode-reaction-btn");
       await kiosk.click("#start-play-btn");
+      // The one-player game opens a short practice first. Press S to skip it.
+      await kiosk.waitForSelector("#practice-overlay-1p:not(.hidden)");
+      await kiosk.keyboard.press("s");
+      await kiosk.waitForFunction(() => window.__SKYBLITZ__.getState() === "playing");
 
       // Play all 10 rounds by clicking spawned reaction_node targets
       const deadline = Date.now() + 30000;
@@ -90,6 +95,10 @@ async function run() {
     await kiosk.fill("#callsign-input", "C9_PRO");
     await kiosk.click("#mode-blitz-btn");
     await kiosk.click("#start-play-btn");
+    // The one-player game opens a short practice first. Press S to skip it.
+    await kiosk.waitForSelector("#practice-overlay-1p:not(.hidden)");
+    await kiosk.keyboard.press("s");
+    await kiosk.waitForFunction(() => window.__SKYBLITZ__.getState() === "playing");
     await kiosk.waitForTimeout(250);
     const blitzTargets = await kiosk.evaluate(() => window.__SKYBLITZ__.getTargets());
     if (blitzTargets.length === 0) throw new Error("No Booth Blitz targets spawned");
@@ -108,7 +117,13 @@ async function run() {
     console.log("E2E BOOTH SOAK TEST PASSED: 2 full Reaction Duel runs synced to Monitor 2 + Booth Blitz verified + 0 console errors!");
   } finally {
     if (browser) await browser.close();
-    server.kill("SIGTERM");
+    // npx starts the preview server as a child. Stop the whole process group,
+    // otherwise that child keeps the stdio pipes open and the test never exits.
+    try {
+      process.kill(-server.pid, "SIGTERM");
+    } catch {
+      server.kill("SIGTERM");
+    }
   }
 }
 

@@ -183,3 +183,22 @@ The content and the patch `video-and-form/homepage/patches/01-homepage-callout.p
 `npx tsc --noEmit`, `npx vitest run` (12 files, 89/89 tests passed) and `npm run build` passed on the prepared files in a separate worktree, in the shell outside WebStorm. `npm run test:e2e` failed because the existing test still expects the one-player game to start without practice; the same test failed in the same way on the unchanged `d876996`.
 
 The commit is made in the WebStorm GUI through the Commit tool window, excluding `.idea` files. The push is done from the command line because WebStorm's push asks for a GitHub login.
+
+## E2E practice skip and favicon session 31/12/2026 (UTC+7)
+
+A single commit on top of `cbd8c74`, for branch `feat/callout-rework-discipline-20261230`, changes three files:
+
+- `tests/booth-soak.e2e.mjs`: after each of the two one-player starts, the test waits for the practice overlay `#practice-overlay-1p` and presses `S` to skip practice, then waits until the game state is `playing`. No other assertion was loosened, and console errors still fail the test. The preview server is started with `detached: true`, and the cleanup stops the whole process group. Without that, killing the `npx` wrapper left the Vite preview child holding the stdio pipes, so the test printed its result and then never exited.
+- `public/favicon.ico`: a self-drawn crescent moon on a dark rounded square, in 16, 32 and 48 pixel sizes. Vite copies it to the site root. `index.html`, `callout-caller.html` and `callout-shooter.html` have no icon link, so the browser requests `/favicon.ico`. The root file answers that request, and `callout-*.html` were not modified.
+- `docs/WEBSTORM_LOG.md`: appends this entry.
+
+The content and the patch were prepared outside the IDE. The patch is applied in WebStorm with Git > Patch > Apply Patch.
+
+The four checks were run in the shell, outside WebStorm, on the prepared files in a separate worktree:
+
+- `npx tsc --noEmit`: exit 0.
+- `npx vitest run`: 12 files, 89/89 tests passed, exit 0.
+- `npm run build`: exit 0. `dist/favicon.ico` is present.
+- `npm run test:e2e`: exit 0. Output: `E2E BOOTH SOAK TEST PASSED: 2 full Reaction Duel runs synced to Monitor 2 + Booth Blitz verified + 0 console errors!`
+
+The commit is made in the WebStorm GUI through the Commit tool window, excluding `.idea` files. The push is done from the command line because WebStorm's push asks for a GitHub login.
