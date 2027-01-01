@@ -701,6 +701,196 @@ async function run() {
       await ctx.close();
     }
 
+
+    // === 8. Round 3b: two-target turn hides TARGET 1/2 until the first hit (Claude 8289331542) ===
+    const pairCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    await pairCtx.addInitScript(() => {
+      const Orig = window.BroadcastChannel;
+      window.__shooterStates = [];
+      if (!Orig) return;
+      window.BroadcastChannel = class extends Orig {
+        constructor(name) {
+          super(name);
+          this.addEventListener("message", (ev) => {
+            if (ev.data && ev.data.type === "SHOOTER_STATE") window.__shooterStates.push(ev.data.state);
+          });
+        }
+      };
+    });
+    // Fixed seed 5: DENSE HOLD + TWO TARGETS; final stretch starts with HOLD, then a pair.
+    await pairCtx.addInitScript(() => {
+      crypto.getRandomValues = (arr) => {
+        arr.fill(5);
+        return arr;
+      };
+    });
+    const callerP = await pairCtx.newPage();
+    const shooterP = await pairCtx.newPage();
+    attachErrorLog(callerP, "callerP");
+    attachErrorLog(shooterP, "shooterP");
+    const roomP = "pair-" + Date.now();
+    await callerP.goto(BASE_URL + "/callout-caller.html?room=" + roomP, { waitUntil: "networkidle" });
+    await shooterP.goto(BASE_URL + "/callout-shooter.html?room=" + roomP, { waitUntil: "networkidle" });
+    await callerP.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+
+    async function callerTurnInfo() {
+      return callerP.evaluate(() => {
+        const cmd = document.getElementById("caller-command")?.textContent || "";
+        const cards = Array.from(document.querySelectorAll("#caller-lanes .lane-block"));
+        let pos = -1;
+        for (let i = 0; i < cards.length; i++) {
+          const tag = cards[i].querySelector(".lane-tag")?.textContent || "";
+          if (tag.includes("CALL THIS") || tag.includes("CALL NOW")) pos = i;
+        }
+        const pairCard = cards.some((card) => card.classList.contains("caller-target-2"));
+        return {
+          cmd,
+          pos,
+          secondNow: cards.some((card) => (card.querySelector(".lane-tag")?.textContent || "").includes("CALL NOW")),
+          pair: pairCard || cmd.includes("CALL #1") || cmd.includes("WAIT #2") || cmd.includes(" THEN ") || cmd.includes("NOW CALL #2"),
+          hold: cmd.includes("HOLD"),
+          playing: document.body.classList.contains("state-playing"),
+          finished: document.body.classList.contains("state-finished"),
+          reminder: document.body.classList.contains("state-reminder"),
+          score: Number(document.getElementById("caller-score")?.textContent || "0"),
+          streak: Number((document.getElementById("caller-streak")?.textContent || "0").split(" ")[0]),
+        };
+      });
+    }
+
+    async function shooterView() {
+      return shooterP.evaluate(() => {
+        const stage = document.getElementById("shooter-stage")?.textContent || "";
+        const classes = Array.from(document.querySelectorAll("#shooter-lanes .lane-block")).map((el) => el.className);
+        const states = window.__shooterStates || [];
+        const last = states.length ? states[states.length - 1] : null;
+        return {
+          stage,
+          text: document.body.innerText,
+          classes,
+          bodyClass: document.body.className,
+          last,
+        };
+      });
+    }
+
+    let pairDone = false;
+    let holdSample = null;
+    let pairSample = null;
+    for (let match = 0; match < 8 && !pairDone; match++) {
+      await callerP.click("#caller-hero-btn");
+      await callerP.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+      await shooterP.keyboard.press("s");
+      await callerP.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 8000 });
+      const deadline = Date.now() + 70000;
+      while (Date.now() < deadline && !pairDone) {
+        const info = await callerTurnInfo();
+        if (info.finished) break;
+        if (info.reminder) {
+          await shooterP.keyboard.press("1");
+          await callerP.waitForTimeout(200);
+          continue;
+        }
+        if (!info.playing) {
+          await callerP.waitForTimeout(100);
+          continue;
+        }
+        if (info.hold) {
+          if (!holdSample) holdSample = await shooterView();
+          await callerP.waitForTimeout(120);
+          continue;
+        }
+        if (info.pair && info.pos >= 0 && !info.secondNow) {
+          await callerP.waitForTimeout(450);
+          const before = await shooterView();
+          const beforeInfo = await callerTurnInfo();
+          assert(!before.stage.includes("TARGET 1/2"), "Shooter showed TARGET 1/2 before the first hit: " + before.stage);
+          assert(!before.text.includes("TARGET 1/2"), "Shooter text contains TARGET 1/2 before the first hit");
+          assert(before.last && before.last.requiredSteps === 1, "requiredSteps before first hit: " + JSON.stringify(before.last && before.last.requiredSteps));
+          assert(before.last.completedSteps === 0, "completedSteps before first hit should be 0");
+          pairSample = before;
+          const score0 = beforeInfo.score;
+          const streak0 = beforeInfo.streak;
+          const firstPos = beforeInfo.pos;
+          assert(firstPos >= 0, "pair first target position missing");
+          await dispatchKey(shooterP, { code: "Digit" + (firstPos + 1), key: String(firstPos + 1) });
+          await shooterP.waitForFunction(() => (document.getElementById("shooter-stage")?.textContent || "").includes("TARGET 2/2"), undefined, { timeout: 4000 });
+          await shooterP.waitForFunction(() => (document.getElementById("shooter-stage")?.textContent || "").includes("TARGET 2/2"), undefined, { timeout: 4000 });
+          const mid = await shooterView();
+          assert(mid.stage.includes("TARGET 2/2"), "Shooter did not show TARGET 2/2 after the first hit: " + mid.stage);
+          assert(!mid.stage.includes("TARGET 1/2"), "Shooter showed TARGET 1/2 after the first hit");
+          assert(mid.last && mid.last.requiredSteps === 2 && mid.last.completedSteps === 1, "after first hit requiredSteps/completedSteps mismatch");
+          const midInfo = await callerTurnInfo();
+          const secondPos = midInfo.pos;
+          assert(secondPos >= 0, "pair second target position missing");
+          await callerP.waitForTimeout(400);
+          await dispatchKey(shooterP, { code: "Digit" + (secondPos + 1), key: String(secondPos + 1) });
+          await callerP.waitForTimeout(250);
+          const afterInfo = await callerTurnInfo();
+          const firstDelta = 100 + Math.min(streak0, 5) * 20;
+          const secondDelta = 100 + Math.min(streak0 + 1, 5) * 20 + 50;
+          const gained = afterInfo.score - score0;
+          assert(gained === firstDelta + secondDelta, "pair score delta " + gained + " expected " + (firstDelta + secondDelta) + " streak0=" + streak0);
+          report.pairTurn = {
+            stageBefore: before.stage,
+            stageAfterFirstHit: mid.stage,
+            requiredStepsBefore: before.last.requiredSteps,
+            requiredStepsAfterFirstHit: mid.last.requiredSteps,
+            scoreBefore: score0,
+            scoreAfter: afterInfo.score,
+            gained,
+            expected: firstDelta + secondDelta,
+            streakBefore: streak0,
+          };
+          console.log("PASS [pair] before first hit no TARGET 1/2, after first hit TARGET 2/2, score +" + gained);
+          pairDone = true;
+          break;
+        }
+        if (info.pos >= 0) {
+          await callerP.waitForTimeout(400);
+          const again = await callerTurnInfo();
+          if (again.pos >= 0 && !again.hold && !again.pair) {
+            await dispatchKey(shooterP, { code: "Digit" + (again.pos + 1), key: String(again.pos + 1) });
+          }
+        }
+        await callerP.waitForTimeout(80);
+      }
+      if (!pairDone) {
+        assert(false, "seeded match ended without a two-target turn");
+      }
+    }
+    assert(pairDone, "did not find a two-target turn");
+
+    function payloadKeys(state) {
+      return state ? Object.keys(state).sort().join(",") : "";
+    }
+    if (holdSample && holdSample.last && pairSample && pairSample.last) {
+      assert(holdSample.last.requiredSteps === 1, "HOLD requiredSteps was not 1");
+      assert(!holdSample.stage.includes("TARGET 1/2") && !pairSample.stage.includes("TARGET 1/2"), "TARGET 1/2 still visible");
+      const holdKeys = payloadKeys(holdSample.last);
+      const pairKeys = payloadKeys(pairSample.last);
+      assert(holdKeys === pairKeys, "Shooter payload keys differ between HOLD and pair");
+      report.leakCheck = {
+        holdStage: holdSample.stage,
+        pairStage: pairSample.stage,
+        holdRequiredSteps: holdSample.last.requiredSteps,
+        pairRequiredSteps: pairSample.last.requiredSteps,
+        samePayloadKeys: holdKeys === pairKeys,
+        holdBodyClass: holdSample.bodyClass,
+        pairBodyClass: pairSample.bodyClass,
+        holdLaneClasses: holdSample.classes,
+        pairLaneClasses: pairSample.classes,
+        holdFinalStretch: holdSample.last.finalStretchLabel,
+        pairFinalStretch: pairSample.last.finalStretchLabel,
+      };
+      console.log("PASS [leak] HOLD and pair payloads before a shot both have requiredSteps 1");
+    } else {
+      report.leakCheck = { holdSample: !!holdSample, pairSample: !!pairSample };
+      assert(false, "HOLD or pair sample missing for leak check");
+      console.log("NOTE [leak] HOLD sample missing=" + !holdSample);
+    }
+    await pairCtx.close();
+
     assert(consoleErrors.length === 0, "Console/page errors: " + consoleErrors.join("; "));
 
     if (EVIDENCE_FILE) {
