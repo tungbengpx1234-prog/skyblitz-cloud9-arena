@@ -891,6 +891,130 @@ async function run() {
     }
     await pairCtx.close();
 
+    // === 9. Round 4: reload the Caller (F5) while the Shooter is open, then Start practice (Claude 8291465292) ===
+    {
+      const f5Ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, screen: { width: 1366, height: 768 } });
+      const callerF = await f5Ctx.newPage();
+      attachErrorLog(callerF, "callerF5");
+      const roomF = "f5-" + Date.now();
+      await callerF.goto(BASE_URL + "/callout-caller.html?room=" + roomF, { waitUntil: "networkidle" });
+      const popupF = f5Ctx.waitForEvent("page");
+      await callerF.click("#caller-hero-btn");
+      const shooterF = await popupF;
+      attachErrorLog(shooterF, "shooterF5");
+      await shooterF.waitForLoadState("networkidle");
+      await shooterF.setViewportSize({ width: 683, height: 728 });
+      await callerF.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+      const shiftedBeforeReload = await callerF.evaluate(() => document.body.classList.contains("caller-right-half"));
+      assert(shiftedBeforeReload, "F5: Caller should be shifted right after opening the Shooter on the left");
+
+      // Count focus() calls on the Shooter window and mark the document so a reload of the Shooter would be visible.
+      await shooterF.evaluate(() => {
+        window.__focusCalls = 0;
+        window.__shooterMarker = "alive";
+        const originalFocus = window.focus.bind(window);
+        window.focus = () => {
+          window.__focusCalls++;
+          return originalFocus();
+        };
+      });
+      await callerF.click("#caller-hero-btn");
+      await callerF.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+      const focusFirstStart = await shooterF.evaluate(() => window.__focusCalls);
+      assert(focusFirstStart >= 1, "F5: first Start practice should focus the Shooter, got " + focusFirstStart);
+
+      await callerF.reload({ waitUntil: "networkidle" });
+      await callerF.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 8000 });
+      const afterReload = await callerF.evaluate(() => ({
+        shifted: document.body.classList.contains("caller-right-half"),
+        waiting: document.body.classList.contains("state-waiting"),
+        hero: (document.getElementById("caller-hero-btn")?.textContent || "").trim(),
+      }));
+      assert(afterReload.waiting, "F5: reloaded Caller should be on the waiting screen");
+      assert(afterReload.hero === "Start practice", "F5: reloaded Caller hero button should be Start practice, got " + afterReload.hero);
+      assert(!afterReload.shifted, "F5: reloaded Caller should not be shifted before Start practice");
+      await shooterF.evaluate(() => {
+        window.__focusCalls = 0;
+      });
+      const pagesBeforeStart = f5Ctx.pages().length;
+      const shooterUrlBefore = shooterF.url();
+
+      await callerF.click("#caller-hero-btn");
+      await callerF.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+      await callerF.waitForTimeout(300);
+      const afterStart = await callerF.evaluate(() => {
+        const shell = document.querySelector(".callout-shell");
+        const rc = shell ? shell.getBoundingClientRect() : null;
+        return {
+          shifted: document.body.classList.contains("caller-right-half"),
+          shellLeft: rc ? Math.round(rc.left) : null,
+          practice: document.body.classList.contains("state-practice"),
+        };
+      });
+      const focusAfterReloadStart = await shooterF.evaluate(() => window.__focusCalls);
+      const marker = await shooterF.evaluate(() => window.__shooterMarker);
+      const pagesAfterStart = f5Ctx.pages().length;
+      assert(afterStart.practice, "F5: Start practice after reload should enter practice");
+      assert(afterStart.shifted, "F5: Caller content should shift right after Start practice following a reload");
+      assert(afterStart.shellLeft !== null && afterStart.shellLeft >= 683, "F5: Caller content left edge should be >= 683, got " + afterStart.shellLeft);
+      assert(focusAfterReloadStart >= 1, "F5: Shooter should be focused after Start practice following a reload, focus calls=" + focusAfterReloadStart);
+      assert(pagesAfterStart === pagesBeforeStart, "F5: window count changed from " + pagesBeforeStart + " to " + pagesAfterStart);
+      assert(marker === "alive" && shooterF.url() === shooterUrlBefore, "F5: Shooter window was reloaded or navigated");
+      if (SHOTS_DIR) {
+        fs.mkdirSync(SHOTS_DIR, { recursive: true });
+        await callerF.screenshot({ path: path.join(SHOTS_DIR, "f5-after-reload-start-caller.png") });
+        await shooterF.screenshot({ path: path.join(SHOTS_DIR, "f5-after-reload-start-shooter.png") });
+      }
+      report.f5Reload = {
+        shiftedBeforeReload,
+        focusFirstStart,
+        shiftedAfterReload: afterReload.shifted,
+        shiftedAfterStart: afterStart.shifted,
+        shellLeftAfterStart: afterStart.shellLeft,
+        focusAfterReloadStart,
+        pagesBeforeStart,
+        pagesAfterStart,
+        shooterNotReloaded: marker === "alive",
+      };
+      console.log(
+        "PASS [f5] reload Caller then Start practice: shifted=" + afterStart.shifted +
+          " shellLeft=" + afterStart.shellLeft +
+          " shooterFocusCalls=" + focusAfterReloadStart +
+          " windows " + pagesBeforeStart + "->" + pagesAfterStart +
+          " shooterNotReloaded=" + (marker === "alive")
+      );
+      await f5Ctx.close();
+
+      // Shooter opened directly (not by the Caller button) has no window name: Start practice after a Caller
+      // reload must close the blank window that window.open creates and keep the "side by side" hint.
+      const manualCtx = await browser.newContext({ viewport: { width: 1366, height: 768 }, screen: { width: 1366, height: 768 } });
+      const callerM = await manualCtx.newPage();
+      attachErrorLog(callerM, "callerF5manual");
+      const roomM = "f5-manual-" + Date.now();
+      await callerM.goto(BASE_URL + "/callout-caller.html?room=" + roomM, { waitUntil: "networkidle" });
+      const shooterM = await manualCtx.newPage();
+      attachErrorLog(shooterM, "shooterF5manual");
+      await shooterM.goto(BASE_URL + "/callout-shooter.html?room=" + roomM, { waitUntil: "networkidle" });
+      await callerM.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+      await callerM.reload({ waitUntil: "networkidle" });
+      await callerM.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 8000 });
+      const manualPagesBefore = manualCtx.pages().length;
+      await callerM.click("#caller-hero-btn");
+      await callerM.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+      await callerM.waitForTimeout(500);
+      const manualPagesAfter = manualCtx.pages().filter((p) => !p.isClosed()).length;
+      const manualShifted = await callerM.evaluate(() => document.body.classList.contains("caller-right-half"));
+      const blankLeft = [];
+      for (const p of manualCtx.pages()) {
+        if (!p.isClosed() && p.url() === "about:blank") blankLeft.push(p.url());
+      }
+      assert(manualPagesAfter === manualPagesBefore, "F5 manual: blank window left open, windows " + manualPagesBefore + "->" + manualPagesAfter);
+      assert(blankLeft.length === 0, "F5 manual: about:blank window still open");
+      assert(!manualShifted, "F5 manual: Caller should not shift when the Shooter window cannot be found");
+      report.f5ManualShooter = { manualPagesBefore, manualPagesAfter, blankLeft: blankLeft.length, shifted: manualShifted };
+      console.log("PASS [f5-manual] unnamed Shooter: blank window closed, windows " + manualPagesBefore + "->" + manualPagesAfter + ", shifted=" + manualShifted);
+      await manualCtx.close();
+    }
     assert(consoleErrors.length === 0, "Console/page errors: " + consoleErrors.join("; "));
 
     if (EVIDENCE_FILE) {
