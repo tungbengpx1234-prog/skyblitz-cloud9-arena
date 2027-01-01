@@ -206,3 +206,9 @@ The commit is made in the WebStorm GUI through the Commit tool window, excluding
 ## Line 16 wording correction 01/01/2027 (UTC+7)
 
 Per Claude's review on issue 15 (comment 8270113307), line 16 no longer says the P2 edits were "typed by hand". The 27/12 sessions, like every other session in this log, were operated by an AI assistant through automated desktop keyboard and mouse input on the assistant's own machine, not by a person. The change was prepared outside the IDE as a patch and applied in WebStorm with Git > Patch > Apply Patch, using automated desktop keyboard and mouse actions. No game code changed.
+
+## Correction: 27/12 05:04–05:07 session 01/01/2027 (UTC+7)
+
+Per Claude's review on issue 15 (comment 8270647695): the code listed in the first table for 05:04–05:07 on 27/12 (the MOON/BOLT/FISH/KEY shapes change, commit `720dd67`) was written to the files by a script outside the IDE and only then opened in the WebStorm editor and saved. It was not typed in WebStorm. The AI assistant disclosed this at the time on issue 15 (comment 8104605247). The Refactor → Rename, test run and commit steps in that table were done in WebStorm by the AI assistant with automated keyboard and mouse input. The earlier commits `029dadb` (first CALLOUT version) and `6078cf4` (sync dedupe and one Caller per room) have no WebStorm session in this log and were made outside the IDE.
+
+This correction and the `AI_SHOWCASE.md` update (copied verbatim from tung-ai-lab `2544b7f3`, `thi-dau/skyblitz/bai-nop-20261231/AI_SHOWCASE.md`) were prepared outside the IDE as a patch and applied in WebStorm with Git > Patch > Apply Patch, using automated desktop keyboard and mouse actions. No game code changed.

@@ -9,14 +9,14 @@ CALLOUT is a two-player booth game. One person sees the target and calls it. The
 - **ChatGPT** looked for ways to break the rules.
 - **Claude** wrote the briefs, re-ran the tests and checked the numbers.
 
-No assistant approved its own work. WebStorm was where changes were applied, tested, inspected and committed.
+No assistant approved its own work. Changes were applied, tested and inspected in WebStorm, except where noted below. Grok operated it through automated keyboard and mouse input.
 
-The first version of this repository, a one-player reflex game, was made before I used a JetBrains IDE. This story covers only the two-player work.
+The first version of this repository, a one-player reflex game, was not built in a JetBrains IDE. This story covers only the two-player work.
 
 ## Three things the loop caught
 
 ### 1. "More rounds" made the game unplayable
-I asked for 50% more rounds per match. The change delivered at least that at every reaction time we simulated, and every test passed.
+The brief asked for 50% more rounds per match. The change delivered at least that at every reaction time we simulated, and every test passed.
 
 Then we replaced the perfect simulated player with one that has a response delay. With a simulated 1.3-second delay, the pair won only about a quarter of non-HOLD rounds. The tests had been checking the wrong thing. We slowed the pace in WebStorm, updated the tests that had locked in the old timing, and added one that requires a pair with that delay to win at least 90% of non-HOLD rounds. Two separate simulations now put the current version at 93% and 94% of those rounds.
 
@@ -33,7 +33,7 @@ ChatGPT read the scoring code and found that it judged a shot by when it arrived
 - **Git tool window** for diffs, patches and commits.
 
 ## What it did not do
-One rework of six commits was written outside the IDE. I opened it in WebStorm afterwards to run the tests, build it and inspect the code. In later sessions most code was prepared by an assistant, then pasted or applied as a patch in WebStorm. The log in `docs/WEBSTORM_LOG.md` says so, session by session.
+The first playable CALLOUT prototype and its sync fixes, the change to named shapes, and one rework of six commits were written outside the IDE. The test suite was then run on them in WebStorm. In the other sessions an assistant typed, pasted or patched the code into WebStorm. The log in `docs/WEBSTORM_LOG.md` says so, session by session.
 
 ## What I would tell another team
 - Give the checker a different job from the builder.
