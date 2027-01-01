@@ -226,8 +226,9 @@ async function run() {
     await caller1.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
     await shooter1.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
 
-    // Advance to Practice Round 1
-    await caller1.click("#practice-continue-btn");
+    // Start practice goes straight into practice round 1 (no "Show practice round 1" click).
+    const continueHidden = await caller1.evaluate(() => document.getElementById("practice-continue-btn")?.hidden === true);
+    assert(continueHidden, "Show practice round 1 button should stay hidden");
     const pr1Pos = await waitForActiveTarget(caller1);
     await shooter1.waitForTimeout(200);
 
@@ -571,7 +572,136 @@ async function run() {
 
     await wide.close();
 
-    assert(consoleErrors.length === 0, `Console/page errors: ${consoleErrors.join("; ")}`);
+    // === 6. Round 3: Caller wide -> half screen -> wide again (Claude 8287942031) ===
+    const resizeCtx = await browser.newContext({ viewport: { width: 1366, height: 768 }, screen: { width: 1366, height: 768 } });
+    const callerR = await resizeCtx.newPage();
+    attachErrorLog(callerR, "callerR");
+    const roomR = "resize-" + Date.now();
+    await callerR.goto(BASE_URL + "/callout-caller.html?room=" + roomR, { waitUntil: "networkidle" });
+    const popupR = resizeCtx.waitForEvent("page");
+    await callerR.click("#caller-hero-btn");
+    const shooterR = await popupR;
+    await shooterR.waitForLoadState("networkidle");
+    await shooterR.setViewportSize({ width: 683, height: 728 });
+    await callerR.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+
+    async function resizeState() {
+      return callerR.evaluate(() => {
+        const shell = document.querySelector(".callout-shell");
+        const rc = shell.getBoundingClientRect();
+        return {
+          shifted: document.body.classList.contains("caller-right-half"),
+          shellLeft: Math.round(rc.left),
+          shellWidth: Math.round(rc.width),
+          innerWidth: window.innerWidth,
+        };
+      });
+    }
+
+    async function resizeComposite(name, callerWidth) {
+      if (!SHOTS_DIR) return;
+      fs.mkdirSync(SHOTS_DIR, { recursive: true });
+      const callerPng = (await callerR.screenshot()).toString("base64");
+      const shooterPng = (await shooterR.screenshot()).toString("base64");
+      const callerLeft = 1366 - callerWidth;
+      const comp = await resizeCtx.newPage();
+      await comp.setViewportSize({ width: 1366, height: 768 });
+      await comp.setContent("<body style='margin:0;position:relative;width:1366px;height:768px;overflow:hidden;background:#0f172a'>"
+        + "<img src='data:image/png;base64," + callerPng + "' style='position:absolute;left:" + callerLeft + "px;top:0;width:" + callerWidth + "px;height:768px'>"
+        + "<img src='data:image/png;base64," + shooterPng + "' style='position:absolute;left:0;top:0;width:683px;height:728px'>"
+        + "</body>");
+      await comp.screenshot({ path: path.join(SHOTS_DIR, name) });
+      await comp.close();
+    }
+
+    const before = await resizeState();
+    assert(before.shifted, "resize before: expected right shift, got " + JSON.stringify(before));
+    assert(before.shellLeft >= 683, "resize before: shell left " + before.shellLeft + " < 683");
+    await resizeComposite("resize-before-wide.png", 1366);
+    console.log("PASS [resize] before wide: shifted=" + before.shifted + " shellLeft=" + before.shellLeft + " shellWidth=" + before.shellWidth);
+
+    await callerR.setViewportSize({ width: 683, height: 728 });
+    await callerR.waitForTimeout(150);
+    const half = await resizeState();
+    assert(!half.shifted, "resize half: right shift stayed on, " + JSON.stringify(half));
+    assert(half.shellLeft < 40, "resize half: content still pushed right, shellLeft=" + half.shellLeft);
+    assert(half.shellWidth > 600, "resize half: content squeezed, shellWidth=" + half.shellWidth);
+    await resizeComposite("resize-after-half.png", 683);
+    console.log("PASS [resize] half screen: shifted=" + half.shifted + " shellLeft=" + half.shellLeft + " shellWidth=" + half.shellWidth);
+
+    await callerR.setViewportSize({ width: 1366, height: 768 });
+    await callerR.waitForTimeout(150);
+    const back = await resizeState();
+    assert(back.shifted, "resize back: right shift did not return, " + JSON.stringify(back));
+    assert(back.shellLeft >= 683, "resize back: shell left " + back.shellLeft + " < 683");
+    await resizeComposite("resize-back-wide.png", 1366);
+    console.log("PASS [resize] back wide: shifted=" + back.shifted + " shellLeft=" + back.shellLeft + " shellWidth=" + back.shellWidth);
+    report.resize = { before, half, back };
+    await resizeCtx.close();
+
+    // === 7. Round 3: card height >= 35% of window height at three sizes, practice and play ===
+    report.cardHeights = {};
+    const cardSizes = [
+      { w: 1366, h: 680, sw: 1366, sh: 768 },
+      { w: 1536, h: 730, sw: 1536, sh: 864 },
+      { w: 1920, h: 950, sw: 1920, sh: 1080 },
+    ];
+    for (const sz of cardSizes) {
+      const ctx = await browser.newContext({ viewport: { width: sz.w, height: sz.h }, screen: { width: sz.sw, height: sz.sh } });
+      const caller = await ctx.newPage();
+      attachErrorLog(caller, "caller-" + sz.w);
+      const room = "cards-" + sz.w + "-" + Date.now();
+      await caller.goto(BASE_URL + "/callout-caller.html?room=" + room, { waitUntil: "networkidle" });
+      const shooter = await ctx.newPage();
+      attachErrorLog(shooter, "shooter-" + sz.w);
+      await shooter.setViewportSize({ width: Math.round(sz.sw / 2), height: sz.h });
+      await shooter.goto(BASE_URL + "/callout-shooter.html?room=" + room, { waitUntil: "networkidle" });
+      await caller.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+      await caller.click("#caller-hero-btn");
+      await caller.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+      await shooter.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+      const kicker = (await caller.textContent("#caller-practice-kicker")) || "";
+      assert(kicker.includes("PRACTICE ROUND 1/2"), sz.w + ": Start practice did not enter round 1, kicker=" + kicker);
+
+      async function cardMeasure(page, who, phase) {
+        const m = await page.evaluate(() => {
+          const cards = [...document.querySelectorAll(".lane-block")].filter((el) => el.getBoundingClientRect().height > 0);
+          const heights = cards.map((el) => Math.round(el.getBoundingClientRect().height));
+          const visible = (el) => !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+          return {
+            heights,
+            min: heights.length ? Math.min(...heights) : 0,
+            innerHeight: window.innerHeight,
+            hud: visible(document.querySelector(".hud-grid")),
+            callshot: visible(document.querySelector(".callshot-strip")),
+          };
+        });
+        const pct = m.innerHeight ? m.min / m.innerHeight : 0;
+        assert(m.heights.length === 4, sz.w + " " + who + " " + phase + ": expected 4 cards, got " + m.heights.length);
+        assert(pct >= 0.35, sz.w + " " + who + " " + phase + ": card " + m.min + "px is " + (pct * 100).toFixed(1) + "% of " + m.innerHeight);
+        if (phase === "practice") {
+          assert(!m.hud && !m.callshot, sz.w + " " + who + " practice: stats still visible hud=" + m.hud + " callshot=" + m.callshot);
+        }
+        if (SHOTS_DIR) {
+          fs.mkdirSync(SHOTS_DIR, { recursive: true });
+          await page.screenshot({ path: path.join(SHOTS_DIR, sz.w + "x" + sz.h + "-" + phase + "-" + who + ".png") });
+        }
+        const key = sz.w + "x" + sz.h + "-" + phase + "-" + who;
+        report.cardHeights[key] = { minPx: m.min, windowH: m.innerHeight, pct: +(pct * 100).toFixed(1), hud: m.hud, callshot: m.callshot };
+        console.log("PASS [cards] " + key + ": " + m.min + "px = " + (pct * 100).toFixed(1) + "% of " + m.innerHeight + "px");
+      }
+
+      await cardMeasure(caller, "caller", "practice");
+      await cardMeasure(shooter, "shooter", "practice");
+      await shooter.keyboard.press("s");
+      await caller.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 8000 });
+      await shooter.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 5000 });
+      await cardMeasure(caller, "caller", "play");
+      await cardMeasure(shooter, "shooter", "play");
+      await ctx.close();
+    }
+
+    assert(consoleErrors.length === 0, "Console/page errors: " + consoleErrors.join("; "));
 
     if (EVIDENCE_FILE) {
       fs.mkdirSync(path.dirname(EVIDENCE_FILE), { recursive: true });
