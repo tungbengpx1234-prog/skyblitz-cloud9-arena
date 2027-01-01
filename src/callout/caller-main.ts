@@ -119,6 +119,12 @@ const sync = new CalloutSyncChannel({
       broadcastAndRender(at);
       return;
     }
+    if (msg.type === "REMINDER_WAKE") {
+      const at = Date.now();
+      engine.wakeFromReminderPause(msg.pressedAtMs, at, msg.matchId);
+      broadcastAndRender(at);
+      return;
+    }
     if (msg.type === "SHOOTER_SHOT") {
       const receivedAt = Date.now();
       engine.handleShooterShot(
@@ -223,11 +229,13 @@ function broadcastAndRender(nowMs: number): void {
     sentAtMs: nowMs,
   });
 
-  // Persist completed match once
+  // Persist completed match once; matches with 0 hits or 20s timeout are NOT recorded on the leaderboard (A2/A3).
   if (callerState.status === "finished" && callerState.summary && callerState.summary.matchId !== lastSavedMatchId) {
     lastSavedMatchId = callerState.summary.matchId;
     lastCompletedSummary = callerState.summary;
-    savePairResult(callerState.summary);
+    if (callerState.summary.recordable !== false && callerState.summary.hits > 0) {
+      savePairResult(callerState.summary);
+    }
     appendSessionMatch(callerState.summary);
     renderPairLeaderboard();
     renderTurnLog(callerState.summary);
@@ -239,7 +247,11 @@ function broadcastAndRender(nowMs: number): void {
   connPill.classList.toggle("connected", callerState.peerConnected);
   connPill.classList.toggle("disconnected", !callerState.peerConnected);
   startBtn.disabled =
-    !callerState.peerConnected || callerState.status === "playing" || callerState.status === "practice";
+    !callerState.peerConnected ||
+    callerState.status === "playing" ||
+    callerState.status === "practice" ||
+    callerState.status === "countdown" ||
+    callerState.status === "reminder_pause";
   renderCallerPractice(callerState);
   document.body.classList.toggle(
     "session-compact",
@@ -534,7 +546,7 @@ openShooterBtn.addEventListener("click", () => {
 startBtn.addEventListener("click", () => {
   const now = Date.now();
   reloadNoticePending = false;
-  engine.startMatch(now, pairNameInput.value, { practice: true });
+  engine.startMatch(now, pairNameInput.value, { practice: true, countdown: true });
   broadcastAndRender(now);
   focusShooterWindow();
 });

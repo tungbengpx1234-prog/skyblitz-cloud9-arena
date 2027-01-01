@@ -490,6 +490,10 @@ describe("review update 8208514533", () => {
       for (let now = 1000; now < 61000 && kinds.length < 5; now += 10) {
         e.tick(now);
         const c = e.getCallerSnapshot(now);
+        if (c.status === "reminder_pause") {
+          e.wakeFromReminderPause(now, now);
+          continue;
+        }
         if (c.roundActive && c.roundNumber === kinds.length + 1) kinds.push(c.roundKind);
       }
       expect(kinds).toHaveLength(5);

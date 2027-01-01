@@ -180,7 +180,9 @@ function renderState(): void {
 
   for (const laneInfo of st.lanes) {
     const btn = laneButtons[laneInfo.lane];
-    const canShoot = peerConnected && (st.status === "playing" || st.status === "practice") && laneInfo.active;
+    const canShoot =
+      peerConnected &&
+      (((st.status === "playing" || st.status === "practice") && laneInfo.active) || st.status === "reminder_pause");
     btn.disabled = !canShoot;
     btn.classList.remove("inactive", "state-hit", "state-wrong");
     if (!canShoot && laneInfo.visualState === "idle") {
@@ -222,13 +224,25 @@ function currentStepKey(st: ShooterPublicState): string {
   return `${st.matchId}:${st.status}:${st.roundNumber}:${st.completedSteps}`;
 }
 
+function sendReminderWake(): void {
+  if (!peerConnected || !currentState || currentState.status !== "reminder_pause") return;
+  const now = Date.now();
+  sync.send({
+    type: "REMINDER_WAKE",
+    room,
+    matchId: currentState.matchId,
+    pressedAtMs: now,
+    sentAtMs: now,
+  });
+}
+
 function sendShot(lane: LaneId): void {
-  if (
-    !peerConnected ||
-    !currentState ||
-    (currentState.status !== "playing" && currentState.status !== "practice") ||
-    !currentState.roundActive
-  ) {
+  if (!peerConnected || !currentState) return;
+  if (currentState.status === "reminder_pause") {
+    sendReminderWake();
+    return;
+  }
+  if ((currentState.status !== "playing" && currentState.status !== "practice") || !currentState.roundActive) {
     return;
   }
   const stepKey = currentStepKey(currentState);

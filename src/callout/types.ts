@@ -15,7 +15,7 @@ export const LANE_SHAPES: Readonly<Record<LaneId, ShapeName>> = {
 
 export type CalloutStage = 1 | 2 | 3;
 
-export type CalloutStatus = "waiting" | "practice" | "playing" | "disconnected" | "finished";
+export type CalloutStatus = "waiting" | "practice" | "countdown" | "playing" | "reminder_pause" | "disconnected" | "finished";
 
 export interface CalloutConfig {
   matchDurationSec: number;
@@ -97,6 +97,9 @@ export interface CalloutMatchSummary {
   holdOk?: number;
   holdFails?: number;
   changeRounds?: number;
+  /** False when the match had 0 hits or ended from the 20s no-shot reminder timeout (never saved to leaderboard). */
+  recordable?: boolean;
+  endedByNoShotTimeout?: boolean;
 }
 
 export type PairTier = "ROOKIE" | "BRONZE" | "SILVER" | "GOLD" | "ACE";
@@ -170,6 +173,9 @@ export interface ShooterPublicState {
   /** Final-stretch banner text (variant names only, never an answer). */
   finalStretchLabel: string | null;
   paceLevel: number;
+  countdownValue: 3 | 2 | 1 | null;
+  noShotLightReminder: boolean;
+  reminderPauseRemainingSec: number | null;
 }
 
 export interface ShooterPublicSummary {
@@ -188,6 +194,8 @@ export interface ShooterPublicSummary {
   finalVariants?: string[];
   holdOk?: number;
   holdFails?: number;
+  recordable?: boolean;
+  endedByNoShotTimeout?: boolean;
 }
 
 export interface CallerLaneView {
@@ -242,6 +250,9 @@ export interface CallerState {
   lastFeedback: ShooterPublicState["lastFeedback"];
   disconnectReason: string | null;
   summary: CalloutMatchSummary | null;
+  countdownValue: 3 | 2 | 1 | null;
+  noShotLightReminder: boolean;
+  reminderPauseRemainingSec: number | null;
 }
 
 export interface PairLeaderboardEntry {
@@ -274,6 +285,13 @@ export type CalloutSyncMessage = SyncMessageMeta &
     | {
         type: "PRACTICE_SKIP";
         room: string;
+        sentAtMs: number;
+      }
+    | {
+        type: "REMINDER_WAKE";
+        room: string;
+        matchId: string;
+        pressedAtMs: number;
         sentAtMs: number;
       }
     | {

@@ -49,6 +49,9 @@ export const PRACTICE_SKIP_KEY = "S" as const;
 export const PRACTICE_ROUNDS = 2;
 /** Ignore Shooter presses during this initial part of every scored round, without penalty. */
 export const ROUND_INPUT_GRACE_MS = 350;
+export const NO_SHOT_REMINDER_THRESHOLD = 3;
+export const REMINDER_PAUSE_MS = 20_000;
+export const COUNTDOWN_MS = 3_000;
 
 export const CALLER_ROLE_LINE =
   "Only you can see the real target. Say its name out loud. You cannot shoot.";
@@ -191,6 +194,14 @@ export class CalloutEngine {
   private practiceAttempts = 0;
   private practiceTarget: LaneId = "A";
   private pausedFrom: CalloutStatus | null = null;
+  private useCountdown = false;
+  private countdownEndsAtMs: number | null = null;
+  private countdownRemainingMs: number | null = null;
+  private consecutiveNoShotTargetTurns = 0;
+  private noShotLightReminder = false;
+  private reminderPauseUsed = false;
+  private reminderPauseDeadlineMs: number | null = null;
+  private reminderPauseRemainingMs: number | null = null;
 
   constructor(options?: CalloutEngineOptions) {
     this.fixedSeed = options?.seed ?? null;
@@ -219,10 +230,26 @@ export class CalloutEngine {
 
   handleDisconnect(reason: string, nowMs: number): void {
     this.peerConnected = false;
-    if (this.status === "playing" || this.status === "practice") {
-      this.pausedFrom = this.status;
+    if (
+      this.status === "playing" ||
+      this.status === "practice" ||
+      this.status === "countdown" ||
+      this.status === "reminder_pause"
+    ) {
+      const prevStatus = this.status;
+      this.pausedFrom = prevStatus;
+      if (prevStatus === "reminder_pause") {
+        this.reminderPauseRemainingMs =
+          this.reminderPauseDeadlineMs !== null ? Math.max(0, this.reminderPauseDeadlineMs - nowMs) : REMINDER_PAUSE_MS;
+        this.reminderPauseDeadlineMs = null;
+      } else if (prevStatus === "countdown") {
+        this.countdownRemainingMs =
+          this.countdownEndsAtMs !== null ? Math.max(0, this.countdownEndsAtMs - nowMs) : COUNTDOWN_MS;
+        this.countdownEndsAtMs = null;
+      } else {
+        this.pausedAtMs = nowMs;
+      }
       this.status = "disconnected";
-      this.pausedAtMs = nowMs;
       this.roundActive = false;
       this.targetSequence = [];
       this.completedSteps = 0;
@@ -240,18 +267,24 @@ export class CalloutEngine {
     this.peerConnected = true;
     if (this.status === "disconnected") {
       const back: CalloutStatus = this.pausedFrom ?? "playing";
-      if (this.pausedAtMs !== null && back === "playing") {
+      if (back === "playing" && this.pausedAtMs !== null) {
         const pausedDuration = Math.max(0, nowMs - this.pausedAtMs);
         this.matchStartedAtMs += pausedDuration;
         this.matchEndsAtMs += pausedDuration;
+        this.pausedAtMs = null;
       }
-      this.pausedAtMs = null;
       this.pausedFrom = null;
       this.disconnectReason = null;
       this.status = back;
       this.lastFeedback = "NONE";
       if (back === "practice") {
         if (this.practiceStep !== "roles") this.startPracticeRound(nowMs);
+      } else if (back === "countdown") {
+        this.countdownEndsAtMs = nowMs + (this.countdownRemainingMs ?? COUNTDOWN_MS);
+        this.countdownRemainingMs = null;
+      } else if (back === "reminder_pause") {
+        this.reminderPauseDeadlineMs = nowMs + (this.reminderPauseRemainingMs ?? REMINDER_PAUSE_MS);
+        this.reminderPauseRemainingMs = null;
       } else {
         this.nextRoundAtMs = nowMs + this.currentGapMs(nowMs);
       }
@@ -265,7 +298,7 @@ export class CalloutEngine {
    * Practice: role lines + two unscored practice rounds; the match begins only after both are cleared
    * with a correct shot, or when a returning player skips with S.
    */
-  startMatch(nowMs: number, pairName?: string, options?: { practice?: boolean }): boolean {
+  startMatch(nowMs: number, pairName?: string, options?: { practice?: boolean; countdown?: boolean }): boolean {
     if (!this.peerConnected) {
       this.disconnectReason = "Connect the Shooter screen before starting a match.";
       return false;
@@ -277,6 +310,14 @@ export class CalloutEngine {
     this.summary = null;
     this.finishedAtMs = null;
     this.pausedFrom = null;
+    this.useCountdown = options?.countdown === true;
+    this.countdownEndsAtMs = null;
+    this.countdownRemainingMs = null;
+    this.consecutiveNoShotTargetTurns = 0;
+    this.noShotLightReminder = false;
+    this.reminderPauseUsed = false;
+    this.reminderPauseDeadlineMs = null;
+    this.reminderPauseRemainingMs = null;
 
     if (options?.practice === true) {
       this.status = "practice";
@@ -343,13 +384,8 @@ export class CalloutEngine {
   }
 
   private beginScoredMatch(nowMs: number): void {
-    this.status = "playing";
-    this.matchStartedAtMs = nowMs;
-    this.matchStartedIso = new Date(nowMs).toISOString();
     this.pausedAtMs = null;
-    this.matchEndsAtMs = nowMs + this.config.matchDurationSec * 1000;
     this.finishedAtMs = null;
-
     this.roundNumber = 0;
     this.roundActive = false;
     this.roundStage = 1;
@@ -374,11 +410,33 @@ export class CalloutEngine {
     this.holdOk = 0;
     this.holdFails = 0;
     this.changeRounds = 0;
+    this.consecutiveNoShotTargetTurns = 0;
+    this.noShotLightReminder = false;
+    this.reminderPauseUsed = false;
+    this.reminderPauseDeadlineMs = null;
+    this.reminderPauseRemainingMs = null;
+
     const seed = this.fixedSeed ?? (this.injectedRng ? Math.floor(this.rng() * 4294967296) >>> 0 : freshSeed());
     this.plan = buildMatchPlan(seed);
     if (this.forcedVariants) this.plan = buildMatchPlan(seed, this.forcedVariants);
     this.phaseCursor = { opening: 0, middle: 0, final: 0 };
 
+    if (this.useCountdown) {
+      this.status = "countdown";
+      this.countdownEndsAtMs = nowMs + COUNTDOWN_MS;
+      this.countdownRemainingMs = null;
+      return;
+    }
+    this.enterPlaying(nowMs);
+  }
+
+  private enterPlaying(nowMs: number): void {
+    this.status = "playing";
+    this.countdownEndsAtMs = null;
+    this.countdownRemainingMs = null;
+    this.matchStartedAtMs = nowMs;
+    this.matchStartedIso = new Date(nowMs).toISOString();
+    this.matchEndsAtMs = nowMs + this.config.matchDurationSec * 1000;
     this.startNextRound(nowMs);
   }
 
@@ -396,6 +454,13 @@ export class CalloutEngine {
     this.finishedAtMs = null;
     this.summary = null;
     this.lastFeedback = "NONE";
+    this.countdownEndsAtMs = null;
+    this.countdownRemainingMs = null;
+    this.consecutiveNoShotTargetTurns = 0;
+    this.noShotLightReminder = false;
+    this.reminderPauseUsed = false;
+    this.reminderPauseDeadlineMs = null;
+    this.reminderPauseRemainingMs = null;
     this.resetLaneVisuals();
   }
 
@@ -425,6 +490,20 @@ export class CalloutEngine {
       if (!this.roundActive && this.nextRoundAtMs !== null && nowMs >= this.nextRoundAtMs) {
         this.nextRoundAtMs = null;
         this.startPracticeRound(nowMs);
+      }
+      return;
+    }
+
+    if (this.status === "countdown") {
+      if (this.countdownEndsAtMs !== null && nowMs >= this.countdownEndsAtMs) {
+        this.enterPlaying(nowMs);
+      }
+      return;
+    }
+
+    if (this.status === "reminder_pause") {
+      if (this.reminderPauseDeadlineMs !== null && nowMs >= this.reminderPauseDeadlineMs) {
+        this.finishMatch(nowMs, true);
       }
       return;
     }
@@ -469,11 +548,15 @@ export class CalloutEngine {
     // Round timeout
     if (nowMs >= this.roundTimeoutAtMs) {
       if (this.roundKind === "hold") {
-        // HOLD round survived without a shot: reward discipline.
+        // HOLD round survived without a shot: reward discipline ONLY after at least one hit in the match (A3).
+        // Does NOT count toward and does NOT reset consecutiveNoShotTargetTurns (A2).
         this.holdOk += 1;
-        this.streak += 1;
-        if (this.streak > this.longestStreak) this.longestStreak = this.streak;
-        this.score += CALLOUT_SCORING.HOLD_BONUS;
+        const awarded = this.hits > 0 ? CALLOUT_SCORING.HOLD_BONUS : 0;
+        if (awarded > 0) {
+          this.streak += 1;
+          if (this.streak > this.longestStreak) this.longestStreak = this.streak;
+          this.score += awarded;
+        }
         this.turns.push({
           roundNumber: this.roundNumber,
           stage: this.roundStage,
@@ -487,7 +570,7 @@ export class CalloutEngine {
           outcome: "hold_ok",
           expectedLane: null,
           shotLane: null,
-          pointsDelta: CALLOUT_SCORING.HOLD_BONUS,
+          pointsDelta: awarded,
           kind: "hold",
         });
         this.roundActive = false;
@@ -517,8 +600,60 @@ export class CalloutEngine {
       this.streak = 0;
       this.roundActive = false;
       this.lastFeedback = "TIMEOUT";
+      this.consecutiveNoShotTargetTurns += 1;
+      if (this.consecutiveNoShotTargetTurns >= 1) {
+        this.noShotLightReminder = true;
+      }
+      if (this.consecutiveNoShotTargetTurns >= NO_SHOT_REMINDER_THRESHOLD && !this.reminderPauseUsed) {
+        this.reminderPauseUsed = true;
+        this.status = "reminder_pause";
+        this.pausedAtMs = nowMs;
+        this.reminderPauseDeadlineMs = nowMs + REMINDER_PAUSE_MS;
+        this.targetSequence = [];
+        this.nextRoundAtMs = null;
+        this.resetLaneVisuals();
+        return;
+      }
       this.nextRoundAtMs = nowMs + this.currentGapMs(nowMs);
     }
+  }
+
+  /**
+   * Wakes a match from the 20s no-shot reminder pause.
+   * Uses the Shooter's press time against the 20s deadline.
+   * The wake key NEVER shoots into the old turn; a fresh turn opens after resuming.
+   */
+  wakeFromReminderPause(
+    pressedAtMs: number,
+    receivedAtMs: number,
+    shotMatchId?: string
+  ): { accepted: boolean; timedOut?: boolean } {
+    if (this.status !== "reminder_pause") return { accepted: false };
+    if (shotMatchId && shotMatchId !== this.matchId) return { accepted: false };
+    if (!Number.isFinite(pressedAtMs)) return { accepted: false };
+
+    if (this.reminderPauseDeadlineMs !== null && pressedAtMs >= this.reminderPauseDeadlineMs) {
+      this.finishMatch(receivedAtMs, true);
+      return { accepted: false, timedOut: true };
+    }
+
+    if (this.pausedAtMs !== null) {
+      const pausedDuration = Math.max(0, receivedAtMs - this.pausedAtMs);
+      this.matchStartedAtMs += pausedDuration;
+      this.matchEndsAtMs += pausedDuration;
+    }
+    this.pausedAtMs = null;
+    this.reminderPauseDeadlineMs = null;
+    this.reminderPauseRemainingMs = null;
+    this.consecutiveNoShotTargetTurns = 0;
+    this.noShotLightReminder = false;
+    this.status = "playing";
+    this.lastFeedback = "NONE";
+    this.roundActive = false;
+    this.targetSequence = [];
+    this.resetLaneVisuals();
+    this.nextRoundAtMs = receivedAtMs + this.currentGapMs(receivedAtMs);
+    return { accepted: true };
   }
 
   handleShooterShot(
@@ -557,6 +692,8 @@ export class CalloutEngine {
     }
 
     const latencyMs0 = Math.max(0, Math.round(shooterPressedAtMs - this.activeAnswerShownAtMs));
+    this.consecutiveNoShotTargetTurns = 0;
+    this.noShotLightReminder = false;
 
     if (this.roundKind === "hold") {
       // HOLD round: there is no real target. Any shot is a heavy penalty.
@@ -719,16 +856,18 @@ export class CalloutEngine {
       this.lastFeedback = "PRACTICE_OK";
       if (this.practiceCleared >= PRACTICE_ROUNDS) {
         this.practiceStep = "done";
-        const delay = 600;
         this.beginScoredMatch(callerReceivedAtMs);
-        // Hold the first scored round briefly so the "PRACTICE DONE" flash is visible.
-        this.matchStartedAtMs += delay;
-        this.matchEndsAtMs += delay;
-        this.roundActive = false;
-        this.roundNumber = 0;
-        this.nextRoundAtMs = this.matchStartedAtMs;
-        this.targetSequence = [];
-        this.resetLaneVisuals();
+        if (this.status === "playing") {
+          const delay = 600;
+          // Hold the first scored round briefly so the "PRACTICE DONE" flash is visible.
+          this.matchStartedAtMs += delay;
+          this.matchEndsAtMs += delay;
+          this.roundActive = false;
+          this.roundNumber = 0;
+          this.nextRoundAtMs = this.matchStartedAtMs;
+          this.targetSequence = [];
+          this.resetLaneVisuals();
+        }
       } else {
         this.practiceStep = "round2";
         this.nextRoundAtMs = callerReceivedAtMs + 500;
@@ -753,13 +892,28 @@ export class CalloutEngine {
   }
 
   getTimeLeftMs(nowMs: number): number {
-    if (this.status === "waiting" || this.status === "practice") return this.config.matchDurationSec * 1000;
+    if (this.status === "waiting" || this.status === "practice" || this.status === "countdown") {
+      return this.config.matchDurationSec * 1000;
+    }
     if (this.status === "playing" && nowMs < this.matchStartedAtMs) return this.config.matchDurationSec * 1000;
     if (this.status === "finished") return 0;
-    if (this.status === "disconnected" && this.pausedAtMs !== null) {
+    if ((this.status === "disconnected" || this.status === "reminder_pause") && this.pausedAtMs !== null) {
       return Math.max(0, this.matchEndsAtMs - this.pausedAtMs);
     }
     return Math.max(0, this.matchEndsAtMs - nowMs);
+  }
+
+  private countdownValueFor(nowMs: number): 3 | 2 | 1 | null {
+    if (this.status !== "countdown" || this.countdownEndsAtMs === null) return null;
+    const remMs = Math.max(1, this.countdownEndsAtMs - nowMs);
+    const sec = Math.ceil(remMs / 1000);
+    return sec >= 3 ? 3 : sec === 2 ? 2 : 1;
+  }
+
+  private reminderPauseRemainingSecFor(nowMs: number): number | null {
+    if (this.status !== "reminder_pause" || this.reminderPauseDeadlineMs === null) return null;
+    const remMs = Math.max(0, this.reminderPauseDeadlineMs - nowMs);
+    return Math.ceil(remMs / 1000);
   }
 
   /**
@@ -811,12 +965,17 @@ export class CalloutEngine {
       lastCallToShotMs: this.lastLatencyMs,
       finalStretchLabel: this.finalStretchLabel(nowMs),
       paceLevel: this.status === "playing" ? this.paceLevel(nowMs) : 1,
+      countdownValue: this.countdownValueFor(nowMs),
+      noShotLightReminder: this.status === "playing" && this.noShotLightReminder,
+      reminderPauseRemainingSec: this.reminderPauseRemainingSecFor(nowMs),
       summary: this.summary
         ? {
             tier: this.summary.tier,
             finalVariants: this.summary.finalVariants,
             holdOk: this.summary.holdOk,
             holdFails: this.summary.holdFails,
+            recordable: this.summary.recordable,
+            endedByNoShotTimeout: this.summary.endedByNoShotTimeout,
             pairName: this.summary.pairName,
             score: this.summary.score,
             hits: this.summary.hits,
@@ -940,6 +1099,9 @@ export class CalloutEngine {
       finalVariants: this.plan ? [...this.plan.variants] : [],
       finalStretchLabel: this.finalStretchLabel(nowMs),
       lastCallToShotMs: this.lastLatencyMs,
+      countdownValue: this.countdownValueFor(nowMs),
+      noShotLightReminder: this.status === "playing" && this.noShotLightReminder,
+      reminderPauseRemainingSec: this.reminderPauseRemainingSecFor(nowMs),
     };
   }
 
@@ -1039,14 +1201,24 @@ export class CalloutEngine {
     return this.targetSequence[this.completedSteps] ?? null;
   }
 
-  private finishMatch(nowMs: number): void {
+  private finishMatch(nowMs: number, endedByNoShotTimeout = false): void {
     this.status = "finished";
     this.roundActive = false;
     this.finishedAtMs = nowMs;
     this.targetSequence = [];
     this.secondTargetUnlockAtMs = null;
     this.nextRoundAtMs = null;
+    this.reminderPauseDeadlineMs = null;
+    this.reminderPauseRemainingMs = null;
+    this.countdownEndsAtMs = null;
+    this.countdownRemainingMs = null;
+    this.noShotLightReminder = false;
     this.resetLaneVisuals();
+
+    if (this.hits === 0 || endedByNoShotTimeout) {
+      this.score = 0;
+    }
+    const recordable = this.hits > 0 && !endedByNoShotTimeout;
 
     const totalShots = this.hits + this.wrongShots;
     const wrongShotRatePct = totalShots > 0 ? Math.round((this.wrongShots / totalShots) * 1000) / 10 : 0;
@@ -1059,6 +1231,8 @@ export class CalloutEngine {
       finishedAt: new Date(nowMs).toISOString(),
       config: this.getConfig(),
       score: this.score,
+      recordable,
+      endedByNoShotTimeout,
       hits: this.hits,
       wrongShots: this.wrongShots,
       timeouts: this.timeouts,
