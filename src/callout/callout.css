@@ -954,3 +954,39 @@ body.state-countdown #caller-command {
     margin: 0 0 8px;
   }
 }
+
+/* Round 2 (Claude 8286805192): Caller moves its content to the right half when it opened the Shooter on the left half. */
+body.caller-right-half .callout-shell {
+  margin-left: 50vw;
+  margin-right: 0;
+  max-width: none;
+}
+
+/* Round 2: at 683x680, taller shape cards and SAY line fill the empty space at the bottom. */
+@media (max-width: 760px), (max-height: 720px) {
+  body.session-compact .lane-block,
+  .lane-block {
+    height: clamp(200px, 44vh, 320px);
+  }
+  body.state-reminder .lane-block {
+    height: clamp(180px, 36vh, 260px);
+  }
+  body.session-compact .shape-svg,
+  .shape-svg {
+    width: clamp(64px, 16vh, 120px);
+    height: clamp(64px, 16vh, 120px);
+  }
+  .caller-command,
+  body.session-compact .caller-command {
+    min-height: 84px;
+    font-size: clamp(32px, 6.5vh, 48px);
+  }
+}
+@media (max-width: 760px), (max-height: 720px) {
+  #shooter-lanes .lane-block {
+    height: clamp(240px, 56vh, 400px);
+  }
+  body.state-reminder #shooter-lanes .lane-block {
+    height: clamp(200px, 44vh, 320px);
+  }
+}

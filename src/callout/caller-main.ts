@@ -267,12 +267,16 @@ function broadcastAndRender(nowMs: number): void {
         callerHeroBtn.textContent = "Open the Shooter window";
         callerHeroStatusEl.textContent = reloadNoticePending
           ? "Caller reloaded. Open or reconnect the Shooter window to start."
-          : "Open the Shooter window on the left half so both screens sit side by side.";
+          : document.body.classList.contains("caller-right-half")
+            ? "Open the Shooter window to start."
+            : "Open the Shooter window on the left half so both screens sit side by side.";
       } else {
         callerHeroBtn.textContent = "Start practice";
         callerHeroStatusEl.textContent = reloadNoticePending
           ? "Caller reloaded and reconnected. Press Start practice to begin."
-          : "Shooter connected! Put both windows side by side, then press Start practice.";
+          : document.body.classList.contains("caller-right-half")
+            ? "Shooter connected! Press Start practice."
+            : "Shooter connected! Put both windows side by side, then press Start practice.";
         if (callerPopupFallbackEl) callerPopupFallbackEl.hidden = true;
       }
     }
@@ -654,7 +658,18 @@ function openShooterWindow(): void {
   } catch {
     // Browser may block moveTo
   }
-  if (callerPositionHintEl) callerPositionHintEl.hidden = false;
+  // Round 2: wide Caller + Shooter on this screen's left half -> move Caller content to the right half.
+  let shooterLeft = left;
+  try {
+    shooterLeft = win.screenX;
+  } catch {
+    shooterLeft = left;
+  }
+  const wideCaller = window.innerWidth > availW * 0.6;
+  const shooterOnLeftHere = shooterLeft >= left - 8 && shooterLeft < left + availW * 0.25;
+  const shifted = wideCaller && shooterOnLeftHere;
+  document.body.classList.toggle("caller-right-half", shifted);
+  if (callerPositionHintEl) callerPositionHintEl.hidden = shifted;
   focusShooterWindow();
 }
 
