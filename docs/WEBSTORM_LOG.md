@@ -13,7 +13,7 @@ All times are local Asia/Saigon (UTC+7), 2026-12-27. Branch `feat/callout-protot
 
 ## P2 CALLOUT fixes (lane tags + Caller telemetry gating)
 
-Base commit `4e7af09`. All edits below were typed by hand in the WebStorm editor (no scripts wrote these files).
+Base commit `4e7af09`. The edits below were typed in the WebStorm editor by an AI assistant using automated keyboard input; no script wrote the files directly.
 
 | Local time | IDE feature | Used for |
 |---|---|---|
@@ -202,3 +202,7 @@ The four checks were run in the shell, outside WebStorm, on the prepared files i
 - `npm run test:e2e`: exit 0. Output: `E2E BOOTH SOAK TEST PASSED: 2 full Reaction Duel runs synced to Monitor 2 + Booth Blitz verified + 0 console errors!`
 
 The commit is made in the WebStorm GUI through the Commit tool window, excluding `.idea` files. The push is done from the command line because WebStorm's push asks for a GitHub login.
+
+## Line 16 wording correction 01/01/2027 (UTC+7)
+
+Per Claude's review on issue 15 (comment 8270113307), line 16 no longer says the P2 edits were "typed by hand". The 27/12 sessions, like every other session in this log, were operated by an AI assistant through automated desktop keyboard and mouse input on the assistant's own machine, not by a person. The change was prepared outside the IDE as a patch and applied in WebStorm with Git > Patch > Apply Patch, using automated desktop keyboard and mouse actions. No game code changed.
