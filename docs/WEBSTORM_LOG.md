@@ -254,3 +254,27 @@ Results:
 - `npm run build`: exit 0.
 - `npm run test:e2e` (booth soak): passed, 0 console errors, run on the prepared files outside the IDE.
 - `npm run test:e2e:playable`: passed, including `PASS [layout]` for not connected, connected, practice, playing, reminder pause and match over.
+
+## Layout follow-up after Claude review 8287942031 (02/01/2027, UTC+7)
+
+Branch: `feat/callout-playable-20270102`, starting from `2a918f53`. Not merged into `main`.
+
+Claude's review 8287942031 passed the overlap fix and asked for three small layout fixes: recompute the Caller right shift on resize and keep it only while the Caller is wider than 60% of the screen; size the shape cards from the content area width and hide Time Left, Pair Score and Call-to-shot during practice at every screen size; make Start practice enter practice round 1 directly.
+
+The code edits were typed in the WebStorm editor, following `round3/TYPING-SCRIPT.md`. They were not applied as a patch. `test`, `build` and `test:e2e:playable` were run from the npm scripts in `package.json` inside WebStorm, and `git diff 2a918f5 HEAD` was compared with the prepared reference diff (identical apart from index lines). This log entry was prepared as text and pasted into the editor.
+
+Changes:
+- `src/callout/caller-main.ts`: remember that the Shooter was opened on the left and the screen width at that moment. Recompute `caller-right-half` on resize and on the 50 ms tick, and keep the right shift only while the Caller is wider than 60% of that screen width. Start practice, from the hero button and from the top-bar button, calls `continuePractice` so practice starts at round 1.
+- `src/callout/callout.css`: hide the practice HUD and the call-to-shot strip at every screen size. Set the shape card height from the content container width (`cqw`), capped by viewport height.
+- `tests/callout-playable.e2e.mjs`: the old "Show practice round 1" click is replaced by a check that the button stays hidden. Added a wide → half → wide resize case, and card-height checks at 1366×680, 1536×730 and 1920×950 in practice and in play.
+
+Commits:
+1. `80ff4dd` — `fix(callout): recompute right-half on resize, size cards by content width, start practice directly`
+2. `8cc9393` — `test(e2e): resize back-and-forth and card height at three sizes`
+3. (this commit) — `docs(callout): record round 3 layout follow-up in WebStorm log`
+
+Results:
+- `npm test`: 16 files, 106/106 passed.
+- `npm run build`: exit 0.
+- `npm run test:e2e` (booth soak): passed, 0 console errors, run on the prepared files outside the IDE.
+- `npm run test:e2e:playable`: passed, including the resize case (shift on, off at half screen, on again) and card height at least 35% of the window height at all three sizes in practice and in play.
