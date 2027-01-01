@@ -304,3 +304,28 @@ Results:
 - `npm run build`: exit 0.
 - `npm run test:e2e` (booth soak): passed, 0 console errors, run on the prepared files outside the IDE.
 - `npm run test:e2e:playable`: passed, including `PASS [pair]` and `PASS [leak]`. After the fix, six consecutive runs outside the IDE passed.
+
+## Caller reload (F5) follow-up after Claude review 8291465292 (02/01/2027, UTC+7)
+
+Branch: `feat/callout-playable-20270102`, starting from `48642008`. Not merged into `main`.
+
+Claude's review 8291465292 found that, while the Shooter window was open, reloading the Caller (F5) and then pressing Start practice did not bring the Shooter to the front (`focus` called 0 times) and did not move the Caller content to the right half. `shooterWindowRef` and `shooterOpenedOnLeft` are lost on reload, because only `openShooterWindow()` sets them.
+
+The code and test edits were typed in the WebStorm editor, following `round4-f5/TYPING-SCRIPT.md`. They were not applied as a patch. `test`, `build` and `test:e2e:playable` are to be run from the npm scripts in `package.json` inside WebStorm after typing. `git diff 48642008 HEAD` was compared with the prepared reference diff. This log entry was prepared as text and pasted into the editor. The typing script does not touch `docs/WEBSTORM_LOG.md`.
+
+Changes:
+- `src/callout/caller-main.ts`: new `recoverShooterWindowAfterReload()`. On Start practice (hero button and toolbar button), if the Shooter is connected and `shooterWindowRef` is missing or closed, it calls `window.open("", "skyblitz_callout_shooter")`. If the returned window is the Shooter page, it stores it in `shooterWindowRef`, recomputes `shooterOpenedOnLeft` from the Shooter window position with the same rule as `openShooterWindow()`, and updates the right-half layout before `focusShooterWindow()`. If the returned window is blank or not the Shooter, it closes that window and leaves the current "side by side" hint.
+- `src/callout/ui-helpers.ts`: new `isShooterWindowLocation(href, pathname)`, true only for `callout-shooter.html`, false for `about:blank`.
+- `tests/callout-shooter-window-recover.test.ts`: new unit test for `isShooterWindowLocation` (Shooter page with and without query, blank window, other pages).
+- `tests/callout-playable.e2e.mjs`: new check. Open the Shooter from the Caller, reload the Caller, press Start practice, then assert the Caller content moved right (shell left edge >= 683), the Shooter window received `focus`, the window count did not increase, and the Shooter document was not reloaded. A second check opens the Shooter without a window name, reloads the Caller, presses Start practice, and asserts the blank window is closed, the window count is unchanged, and the Caller is not moved right.
+
+Commits:
+1. `7808e0d` — `fix(callout): recover the Shooter window after the Caller reloads`
+2. `e9a7bff` — `test(e2e): reload Caller then Start practice refocuses the Shooter`
+3. (this commit) — `docs(callout): record round 4 F5 follow-up in WebStorm log`
+
+Results on the prepared files, run outside the IDE:
+- `npm test`: 18 files, 110/110 passed.
+- `npm run build`: exit 0.
+- `npm run test:e2e` (booth soak): passed, 0 console errors.
+- `npm run test:e2e:playable`: passed five consecutive runs, plus one final rerun on the exact reference tree, including `PASS [f5]` and `PASS [f5-manual]`, layout, resize, card height, `PASS [pair]` and `PASS [leak]`. The same new e2e on the unchanged `48642008` build fails with "F5: Caller content should shift right after Start practice following a reload".
