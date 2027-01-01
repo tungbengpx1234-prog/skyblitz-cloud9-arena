@@ -129,3 +129,12 @@ export function shooterBadge(st: {
       return { text: st.status === "playing" || st.status === "practice" ? "LISTEN & SHOOT" : "READY", tone: "" };
   }
 }
+
+/**
+ * Round 4 (Claude 8291465292): after the Caller reloads, window.open("", "skyblitz_callout_shooter")
+ * returns the Shooter window that is still open. A newly created blank window is about:blank instead.
+ */
+export function isShooterWindowLocation(href: string, pathname: string): boolean {
+  if (!href || href === "about:blank") return false;
+  return pathname.endsWith("/callout-shooter.html");
+}

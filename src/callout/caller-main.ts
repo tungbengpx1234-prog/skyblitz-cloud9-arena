@@ -16,7 +16,7 @@ import { renderShapeSlots, shapeName, shapeSvg } from "./shapes";
 import { CalloutSyncChannel, publishActiveCallerRoom } from "./sync";
 import { CalloutAudio } from "./audio";
 import { resolveShotKeyPosition } from "./input";
-import { callerCommand, isPlaytestMode, startButtonLabel, wasPageReloaded } from "./ui-helpers";
+import { callerCommand, isPlaytestMode, isShooterWindowLocation, startButtonLabel, wasPageReloaded } from "./ui-helpers";
 import { LANES, LANE_SHAPES, type CalloutMatchSummary, type LaneId } from "./types";
 
 
@@ -674,6 +674,52 @@ function openShooterWindow(): void {
   focusShooterWindow();
 }
 
+/**
+ * Round 4 (Claude 8291465292): reloading the Caller loses shooterWindowRef and shooterOpenedOnLeft.
+ * While the Shooter is still connected, get the open Shooter window back by its name, without
+ * opening a new window or reloading it. A blank window means no Shooter window was found: close it
+ * and keep the current "side by side" hint.
+ */
+function recoverShooterWindowAfterReload(): void {
+  if (shooterWindowRef && !shooterWindowRef.closed) return;
+  shooterWindowRef = null;
+  if (!engine.getCallerSnapshot(Date.now()).peerConnected) return;
+  let win: Window | null = null;
+  try {
+    win = window.open("", "skyblitz_callout_shooter");
+  } catch {
+    win = null;
+  }
+  if (!win) return;
+  let isShooter = false;
+  try {
+    isShooter = !win.closed && isShooterWindowLocation(win.location.href, win.location.pathname);
+  } catch {
+    isShooter = false;
+  }
+  if (!isShooter) {
+    try {
+      win.close();
+    } catch {
+      // Ignore
+    }
+    return;
+  }
+  shooterWindowRef = win;
+  const availW = typeof window.screen?.availWidth === "number" && window.screen.availWidth > 0 ? window.screen.availWidth : 1366;
+  const scr = window.screen as (Screen & { availLeft?: number }) | undefined;
+  const left = typeof scr?.availLeft === "number" ? scr.availLeft : 0;
+  let shooterLeft = left;
+  try {
+    shooterLeft = win.screenX;
+  } catch {
+    shooterLeft = left;
+  }
+  shooterOpenedOnLeft = shooterLeft >= left - 8 && shooterLeft < left + availW * 0.25;
+  callerScreenWidth = availW;
+  updateCallerRightHalf();
+}
+
 function updateCallerRightHalf(): void {
   const availW = typeof window.screen?.availWidth === "number" && window.screen.availWidth > 0 ? window.screen.availWidth : 1366;
   const screenW = Math.max(callerScreenWidth, availW);
@@ -697,6 +743,7 @@ if (callerHeroBtn) {
       openShooterWindow();
       return;
     }
+    recoverShooterWindowAfterReload();
     const now = Date.now();
     reloadNoticePending = false;
     engine.startMatch(now, pairNameInput.value, { practice: true, countdown: true });
@@ -707,6 +754,7 @@ if (callerHeroBtn) {
 }
 
 startBtn.addEventListener("click", () => {
+  recoverShooterWindowAfterReload();
   const now = Date.now();
   reloadNoticePending = false;
   engine.startMatch(now, pairNameInput.value, { practice: true, countdown: true });
