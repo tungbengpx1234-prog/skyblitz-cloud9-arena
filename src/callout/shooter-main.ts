@@ -3,6 +3,7 @@ import { CalloutSyncChannel } from "./sync";
 import { renderShapeSlots, shapeName } from "./shapes";
 import { SHOOTER_ROLE_LINE } from "./engine";
 import { LANES, type LaneId, type ShooterPublicState } from "./types";
+import { isPracticeSkipKey, resolveShotKeyPosition } from "./input";
 import { shooterBadge } from "./ui-helpers";
 
 const params = new URLSearchParams(window.location.search);
@@ -38,6 +39,7 @@ openCallerLink.href = `./callout-caller.html${window.location.search}`;
 
 let currentState: ShooterPublicState | null = null;
 let peerConnected = false;
+let lastShotStepKey = "";
 
 const sync = new CalloutSyncChannel({
   room,
@@ -58,6 +60,9 @@ const sync = new CalloutSyncChannel({
         return;
       }
       currentState = msg.state;
+      if (!msg.state.roundActive || currentStepKey(msg.state) !== lastShotStepKey) {
+        if (!msg.state.roundActive) lastShotStepKey = "";
+      }
       applyShapeLayout(msg.state.lanes.map((l) => l.lane));
       renderState();
     }
@@ -213,6 +218,10 @@ function renderState(): void {
   }
 }
 
+function currentStepKey(st: ShooterPublicState): string {
+  return `${st.matchId}:${st.status}:${st.roundNumber}:${st.completedSteps}`;
+}
+
 function sendShot(lane: LaneId): void {
   if (
     !peerConnected ||
@@ -222,6 +231,9 @@ function sendShot(lane: LaneId): void {
   ) {
     return;
   }
+  const stepKey = currentStepKey(currentState);
+  if (stepKey === lastShotStepKey) return;
+  lastShotStepKey = stepKey;
   sync.send({
     type: "SHOOTER_SHOT",
     room,
@@ -237,14 +249,15 @@ for (const lane of LANES) {
 }
 
 window.addEventListener("keydown", (ev) => {
-  if (ev.repeat) return;
-  // Keys select by screen position (1 = leftmost), whatever shape sits there.
-  if (ev.key.toUpperCase() === "S" && currentState?.status === "practice") {
+  if (isPracticeSkipKey(ev) && currentState?.status === "practice") {
     sync.send({ type: "PRACTICE_SKIP", room, sentAtMs: Date.now() });
     return;
   }
-  const idx = ["1", "2", "3", "4"].indexOf(ev.key);
-  if (idx >= 0 && positionLanes[idx]) sendShot(positionLanes[idx]);
+  const idx = resolveShotKeyPosition(ev);
+  if (idx !== null && positionLanes[idx]) {
+    ev.preventDefault();
+    sendShot(positionLanes[idx]);
+  }
 });
 
 function fmtMs(val: number | null): string {

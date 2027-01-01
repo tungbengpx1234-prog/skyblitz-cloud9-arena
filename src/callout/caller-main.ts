@@ -14,6 +14,7 @@ import {
 } from "./pair-leaderboard";
 import { renderShapeSlots, shapeName, shapeSvg } from "./shapes";
 import { CalloutSyncChannel } from "./sync";
+import { resolveShotKeyPosition } from "./input";
 import { CALLER_RELOAD_NOTICE, callerCommand, isPlaytestMode, startButtonLabel, wasPageReloaded } from "./ui-helpers";
 import { LANES, LANE_SHAPES, type CalloutMatchSummary, type LaneId } from "./types";
 
@@ -38,6 +39,7 @@ const openShooterBtn = document.getElementById("open-shooter-btn") as HTMLButton
 const startBtn = document.getElementById("start-match-btn") as HTMLButtonElement;
 const resetBtn = document.getElementById("reset-match-btn") as HTMLButtonElement;
 const alertBanner = document.getElementById("caller-alert") as HTMLDivElement;
+const wrongWindowBanner = document.getElementById("caller-wrong-window-banner") as HTMLDivElement | null;
 
 const timeEl = document.getElementById("caller-time") as HTMLDivElement;
 const scoreEl = document.getElementById("caller-score") as HTMLDivElement;
@@ -148,6 +150,29 @@ const sync = new CalloutSyncChannel({
 
 let started = false;
 let secondCallerBlocked = false;
+let shooterWindowRef: Window | null = null;
+let wrongWindowTimer: ReturnType<typeof setTimeout> | null = null;
+
+function focusShooterWindow(): void {
+  if (shooterWindowRef && !shooterWindowRef.closed) {
+    try {
+      shooterWindowRef.focus();
+    } catch {
+      // Browser may block cross-window focus without user gesture
+    }
+  }
+}
+
+function showWrongWindowNotice(): void {
+  if (!wrongWindowBanner) return;
+  wrongWindowBanner.textContent = "Click the Shooter window to shoot";
+  wrongWindowBanner.hidden = false;
+  if (wrongWindowTimer !== null) clearTimeout(wrongWindowTimer);
+  wrongWindowTimer = setTimeout(() => {
+    wrongWindowBanner.hidden = true;
+    wrongWindowTimer = null;
+  }, 3500);
+}
 
 /** Second Caller window in the same room: show the notice and never send state. */
 function showSecondCallerNotice(): void {
@@ -502,7 +527,8 @@ function downloadJson(filename: string, contents: string): void {
 
 openShooterBtn.addEventListener("click", () => {
   const qs = serializeCalloutConfigToQuery(engine.getConfig(), room);
-  window.open(`./callout-shooter.html?${qs}`, "skyblitz_callout_shooter", "width=1100,height=780");
+  shooterWindowRef = window.open(`./callout-shooter.html?${qs}`, "skyblitz_callout_shooter", "width=1100,height=780");
+  focusShooterWindow();
 });
 
 startBtn.addEventListener("click", () => {
@@ -510,6 +536,7 @@ startBtn.addEventListener("click", () => {
   reloadNoticePending = false;
   engine.startMatch(now, pairNameInput.value, { practice: true });
   broadcastAndRender(now);
+  focusShooterWindow();
 });
 
 resetBtn.addEventListener("click", () => {
@@ -656,4 +683,19 @@ window.addEventListener("keydown", (ev) => {
     engine.continuePractice(now);
   }
   broadcastAndRender(now);
+});
+
+window.addEventListener("keydown", (ev) => {
+  const pos = resolveShotKeyPosition(ev);
+  if (pos === null) return;
+  const st = engine.getCallerSnapshot(Date.now());
+  if (st.status === "playing" || st.status === "practice") {
+    ev.preventDefault();
+    showWrongWindowNotice();
+    focusShooterWindow();
+  }
+});
+
+window.addEventListener("blur", () => {
+  if (wrongWindowBanner) wrongWindowBanner.hidden = true;
 });
