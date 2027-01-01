@@ -463,6 +463,114 @@ async function run() {
     await caller3.close();
     await shooter3.close();
 
+    // === 5. Round 2: 1366x768 laptop, Shooter on the left half (Claude 8286805192) ===
+    const wide = await browser.newContext({ viewport: { width: 1366, height: 768 }, screen: { width: 1366, height: 768 } });
+    const callerW = await wide.newPage();
+    attachErrorLog(callerW, "callerW");
+    const roomW = `layout-${Date.now()}`;
+    await callerW.goto(`${BASE_URL}/callout-caller.html?room=${roomW}&duration=20&autoReset=4`, { waitUntil: "networkidle" });
+    const popupP = wide.waitForEvent("page");
+    await callerW.click("#caller-hero-btn");
+    const shooterW = await popupP;
+    await shooterW.waitForLoadState("networkidle");
+    await shooterW.setViewportSize({ width: 683, height: 728 });
+    await callerW.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+    report.layout1366 = {};
+
+    async function overlapCheck(state) {
+      const res = await callerW.evaluate(() => {
+        const bad = [];
+        for (const el of document.querySelectorAll("body *")) {
+          const cs = getComputedStyle(el);
+          if (cs.display === "none" || cs.visibility === "hidden" || el.closest("[hidden]")) continue;
+          const rc = el.getBoundingClientRect();
+          if (rc.width > 0 && rc.height > 0 && rc.left < 683 && rc.right > 0) {
+            bad.push(`${el.id || el.className}:${Math.round(rc.left)}`);
+          }
+        }
+        const text = document.body.innerText;
+        return { bad, shifted: document.body.classList.contains("caller-right-half"), sideBySide: text.includes("side by side") };
+      });
+      assert(res.shifted, `${state}: caller-right-half not set`);
+      assert(res.bad.length === 0, `${state}: Caller elements in left 683px: ${res.bad.join(", ")}`);
+      assert(!res.sideBySide, `${state}: "side by side" still shown`);
+      if (SHOTS_DIR) {
+        fs.mkdirSync(SHOTS_DIR, { recursive: true });
+        const callerPng = (await callerW.screenshot()).toString("base64");
+        const shooterPage = shooterW.isClosed() ? shooterW2 : shooterW;
+        const shooterPng = (await shooterPage.screenshot()).toString("base64");
+        const comp = await wide.newPage();
+        await comp.setViewportSize({ width: 1366, height: 768 });
+        await comp.setContent(`<body style="margin:0;position:relative;width:1366px;height:768px;overflow:hidden;background:#0f172a">
+          <img src="data:image/png;base64,${callerPng}" style="position:absolute;left:0;top:0;width:1366px;height:768px">
+          <img src="data:image/png;base64,${shooterPng}" style="position:absolute;left:0;top:0;width:683px;height:728px">
+        </body>`);
+        await comp.screenshot({ path: path.join(SHOTS_DIR, `overlap-${state}.png`) });
+        await comp.close();
+      }
+      report.layout1366[state] = { callerElementsInLeft683: res.bad.length, shifted: res.shifted };
+      console.log(`PASS [layout] ${state}: 0 Caller elements in left 683px`);
+    }
+
+    await overlapCheck("02-connected");
+    // Not connected: close the Shooter while the Caller is still on the waiting screen.
+    const shooterBeforeClose = (await shooterW.screenshot()).toString("base64");
+    await shooterW.close();
+    await callerW.waitForFunction(() => !document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+    {
+      const res = await callerW.evaluate(() => {
+        const bad = [];
+        for (const el of document.querySelectorAll("body *")) {
+          const cs = getComputedStyle(el);
+          if (cs.display === "none" || cs.visibility === "hidden" || el.closest("[hidden]")) continue;
+          const rc = el.getBoundingClientRect();
+          if (rc.width > 0 && rc.height > 0 && rc.left < 683 && rc.right > 0) bad.push(el.id || String(el.className));
+        }
+        return {
+          bad,
+          shifted: document.body.classList.contains("caller-right-half"),
+          waiting: document.body.classList.contains("state-waiting"),
+          finished: document.body.classList.contains("state-finished"),
+        };
+      });
+      assert(res.waiting && !res.finished, "01-not-connected: Caller should be on the waiting screen");
+      const ncText = await callerW.evaluate(() => document.body.innerText);
+      assert(!ncText.includes("side by side"), "01-not-connected: side by side still shown");
+      assert(res.shifted && res.bad.length === 0, `01-not-connected: shifted=${res.shifted} bad=${res.bad.join(",")}`);
+      if (SHOTS_DIR) {
+        const callerPng = (await callerW.screenshot()).toString("base64");
+        const comp = await wide.newPage();
+        await comp.setViewportSize({ width: 1366, height: 768 });
+        await comp.setContent(`<body style="margin:0;position:relative;width:1366px;height:768px;overflow:hidden;background:#0f172a">
+          <img src="data:image/png;base64,${callerPng}" style="position:absolute;left:0;top:0;width:1366px;height:768px">
+          <img src="data:image/png;base64,${shooterBeforeClose}" style="position:absolute;left:0;top:0;width:683px;height:728px">
+        </body>`);
+        await comp.screenshot({ path: path.join(SHOTS_DIR, "overlap-01-not-connected.png") });
+        await comp.close();
+      }
+      report.layout1366["01-not-connected"] = { callerElementsInLeft683: res.bad.length, shifted: res.shifted, waiting: res.waiting };
+      console.log("PASS [layout] 01-not-connected: 0 Caller elements in left 683px");
+    }
+
+    const popup2 = wide.waitForEvent("page");
+    await callerW.click("#caller-hero-btn");
+    const shooterW2 = await popup2;
+    await shooterW2.waitForLoadState("networkidle");
+    await shooterW2.setViewportSize({ width: 683, height: 728 });
+    await callerW.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+    await callerW.click("#caller-hero-btn");
+    await callerW.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+    await overlapCheck("03-practice");
+    await shooterW2.keyboard.press("s");
+    await callerW.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 6000 });
+    await overlapCheck("04-playing");
+    await callerW.waitForFunction(() => document.body.classList.contains("state-reminder"), { timeout: 22000 });
+    await overlapCheck("05-reminder-pause");
+    await callerW.waitForFunction(() => document.body.classList.contains("state-finished"), { timeout: 26000 });
+    await overlapCheck("06-match-over");
+
+    await wide.close();
+
     assert(consoleErrors.length === 0, `Console/page errors: ${consoleErrors.join("; ")}`);
 
     if (EVIDENCE_FILE) {
