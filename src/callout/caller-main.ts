@@ -14,6 +14,7 @@ import {
 } from "./pair-leaderboard";
 import { renderShapeSlots, shapeName, shapeSvg } from "./shapes";
 import { CalloutSyncChannel } from "./sync";
+import { CalloutAudio } from "./audio";
 import { resolveShotKeyPosition } from "./input";
 import { CALLER_RELOAD_NOTICE, callerCommand, isPlaytestMode, startButtonLabel, wasPageReloaded } from "./ui-helpers";
 import { LANES, LANE_SHAPES, type CalloutMatchSummary, type LaneId } from "./types";
@@ -38,6 +39,21 @@ const connPill = document.getElementById("caller-conn-pill") as HTMLSpanElement;
 const openShooterBtn = document.getElementById("open-shooter-btn") as HTMLButtonElement;
 const startBtn = document.getElementById("start-match-btn") as HTMLButtonElement;
 const resetBtn = document.getElementById("reset-match-btn") as HTMLButtonElement;
+const callerMuteBtn = document.getElementById("caller-mute-btn") as HTMLButtonElement | null;
+const callerAudio = new CalloutAudio();
+function syncCallerMuteButton(): void {
+  if (!callerMuteBtn) return;
+  const m = callerAudio.isMuted();
+  callerMuteBtn.textContent = m ? "Sound: OFF" : "Sound: ON";
+  callerMuteBtn.setAttribute("aria-pressed", String(m));
+}
+if (callerMuteBtn) {
+  syncCallerMuteButton();
+  callerMuteBtn.addEventListener("click", () => {
+    callerAudio.toggleMute();
+    syncCallerMuteButton();
+  });
+}
 const alertBanner = document.getElementById("caller-alert") as HTMLDivElement;
 const wrongWindowBanner = document.getElementById("caller-wrong-window-banner") as HTMLDivElement | null;
 

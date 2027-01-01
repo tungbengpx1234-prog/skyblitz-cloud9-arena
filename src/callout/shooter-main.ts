@@ -3,6 +3,7 @@ import { CalloutSyncChannel } from "./sync";
 import { renderShapeSlots, shapeName } from "./shapes";
 import { SHOOTER_ROLE_LINE } from "./engine";
 import { LANES, type LaneId, type ShooterPublicState } from "./types";
+import { CalloutAudio, soundForTransition, type SoundTransitionSnapshot } from "./audio";
 import { isPracticeSkipKey, resolveShotKeyPosition } from "./input";
 import { shooterBadge } from "./ui-helpers";
 
@@ -13,6 +14,23 @@ const cfg = parseCalloutConfigFromSearch(window.location.search);
 const roomPill = document.getElementById("shooter-room-pill") as HTMLSpanElement;
 const connPill = document.getElementById("shooter-conn-pill") as HTMLSpanElement;
 const openCallerLink = document.getElementById("open-caller-link") as HTMLAnchorElement;
+const muteBtn = document.getElementById("shooter-mute-btn") as HTMLButtonElement | null;
+const audio = new CalloutAudio();
+let prevAudioSnap: SoundTransitionSnapshot | null = null;
+
+function syncMuteButton(): void {
+  if (!muteBtn) return;
+  const m = audio.isMuted();
+  muteBtn.textContent = m ? "Sound: OFF" : "Sound: ON";
+  muteBtn.setAttribute("aria-pressed", String(m));
+}
+if (muteBtn) {
+  syncMuteButton();
+  muteBtn.addEventListener("click", () => {
+    audio.toggleMute();
+    syncMuteButton();
+  });
+}
 const alertBanner = document.getElementById("shooter-alert") as HTMLDivElement;
 const timeEl = document.getElementById("shooter-time") as HTMLDivElement;
 const scoreEl = document.getElementById("shooter-score") as HTMLDivElement;
@@ -59,6 +77,16 @@ const sync = new CalloutSyncChannel({
       ) {
         return;
       }
+      const nextSnap: SoundTransitionSnapshot = {
+        status: msg.state.status,
+        roundNumber: msg.state.roundNumber,
+        roundActive: msg.state.roundActive,
+        completedSteps: msg.state.completedSteps,
+        lastFeedback: msg.state.lastFeedback,
+      };
+      const sound = soundForTransition(prevAudioSnap, nextSnap);
+      if (sound) audio.play(sound);
+      prevAudioSnap = nextSnap;
       currentState = msg.state;
       if (!msg.state.roundActive || currentStepKey(msg.state) !== lastShotStepKey) {
         if (!msg.state.roundActive) lastShotStepKey = "";
