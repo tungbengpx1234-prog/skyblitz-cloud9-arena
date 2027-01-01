@@ -278,3 +278,29 @@ Results:
 - `npm run build`: exit 0.
 - `npm run test:e2e` (booth soak): passed, 0 console errors, run on the prepared files outside the IDE.
 - `npm run test:e2e:playable`: passed, including the resize case (shift on, off at half screen, on again) and card height at least 35% of the window height at all three sizes in practice and in play.
+
+## Shooter TARGET 1/2 follow-up after Claude review 8289331542 (02/01/2027, UTC+7)
+
+Branch: `feat/callout-playable-20270102`, starting from `5840bc1`. Not merged into `main`.
+
+Claude's review 8289331542 found that the Shooter screen showed `TARGET 1/2` on a two-target turn before the first shot. A turn with that line was never HOLD, so the Shooter could guess HOLD without listening.
+
+The code and test edits were typed in the WebStorm editor, following `round3b/TYPING-SCRIPT.md` and `round3b/TYPING-SCRIPT-fix.md`. They were not applied as a patch. `test`, `build` and `test:e2e:playable` were run from the npm scripts in `package.json` inside WebStorm; the final `test:e2e:playable` run in WebStorm passed (`PASS [pair]` +310, `PASS [leak]`). `git diff 5840bc1 HEAD` was compared with the prepared reference diff (identical apart from index lines). This log entry was prepared as text and pasted into the editor. The typing script does not touch `docs/WEBSTORM_LOG.md`.
+
+Changes:
+- `src/callout/engine.ts`: in the Shooter snapshot, `requiredSteps` stays 1 until `completedSteps` is at least 1. After the first hit of a two-target turn it becomes 2, and the Shooter shows `TARGET 2/2`. The Caller screen is unchanged.
+- `tests/callout-shooter-required-steps.test.ts`: new unit test. Across 160 matches it checks that every open turn with no step hit has `requiredSteps === 1` in the Shooter payload, including two-target turns, and that a two-target turn has `requiredSteps === 2` after the first hit.
+- `tests/callout-playable.e2e.mjs`: added a two-window check of one two-target turn. Before the first hit the Shooter shows no `TARGET 1/2` and `requiredSteps` is 1. After the first hit it shows `TARGET 2/2`. Shooting in order scored +310 or +350 with seed 5, depending on the streak before that turn (+270 in the earlier random run), matching the previous scoring. The check also compares HOLD and two-target Shooter payloads, body classes and lane classes before a shot.
+
+- The first version of the two-target e2e check was flaky. It depended on whether a random match contained a two-target turn. If the first match had none, Play Again started a new match directly, and the next attempt timed out waiting for the Start practice button. It failed twice with exit code 1 when run in WebStorm. The check now fixes the seed to 5 (Dense HOLD and two targets), so the first match always contains a HOLD turn and a two-target turn. If that match has no two-target turn, the test fails immediately. The leak check now also fails if the HOLD or two-target sample is missing.
+
+Commits:
+1. `785f415` — `fix(callout): hide two-target step count from the Shooter until the first hit`
+2. `d1449b5` — `test(e2e): two-target turn shows no step count before the first hit` (includes the fixed-seed correction; the flaky first version was never committed)
+3. (this commit) — `docs(callout): record round 3b Shooter TARGET 1/2 follow-up in WebStorm log`
+
+Results:
+- `npm test`: 17 files, 107/107 passed.
+- `npm run build`: exit 0.
+- `npm run test:e2e` (booth soak): passed, 0 console errors, run on the prepared files outside the IDE.
+- `npm run test:e2e:playable`: passed, including `PASS [pair]` and `PASS [leak]`. After the fix, six consecutive runs outside the IDE passed.
