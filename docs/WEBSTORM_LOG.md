@@ -209,3 +209,24 @@ The commit is made in the WebStorm GUI through the Commit tool window, excluding
 Per Claude's review on issue 15 (comment 8270647695): the code listed in the first table for 05:04–05:07 on 27/12 (the MOON/BOLT/FISH/KEY shapes change, commit `720dd67`) was written to the files by a script outside the IDE and only then opened in the WebStorm editor and saved. It was not typed in WebStorm. This was disclosed at the time on issue 15 (comment 8104605247). The Refactor → Rename, test run and commit steps in that table were done in WebStorm. The earlier commits `029dadb` (first CALLOUT version) and `6078cf4` (sync dedupe and one Caller per room) have no WebStorm session in this log and were made outside the IDE.
 
 This correction and the `AI_SHOWCASE.md` update (based on tung-ai-lab `2544b7f3`, `thi-dau/skyblitz/bai-nop-20261231/AI_SHOWCASE.md`) were prepared outside the IDE as a patch and applied in WebStorm with Git > Patch > Apply Patch. No game code changed.
+## Feature round: "Mở lên là chơi được" (02/01/2027, UTC+7)
+
+Branch: `feat/callout-playable-20270102` (branched from `547dfb99`, not merged into `main`).
+Context: The 01/01/2027 playtest on the public build `1214171e` recorded 69 turns and 0 shots. Per Claude's finalized brief on issue 15 (comment 8285564093) following An's review (comment 8285074741), this round fixes input handling, adds no-shot recovery, enforces 0-hit scoring rules, simplifies the first screen for 683×680 side-by-side play, and adds a 3-2-1 countdown plus four WebAudio sounds with a mute toggle.
+
+The code, tests, and this log entry were prepared outside the IDE as a reviewed patch series, then applied in WebStorm with Git > Patch > Apply Patch, verified, and committed in WebStorm (excluding `.idea` files). Pushing to GitHub is done from the command line.
+
+Commits in this series (commit hashes as committed in WebStorm):
+1. `9fbe0c5` — `fix(callout): block browser auto-translation on all four pages`
+2. `5fe3f21` — `feat(callout): parse Shooter shot keys via ev.code first, ignore repeat/inputs, and warn on Caller keys`
+3. `71ca541` — `feat(callout): add 0-hit scoring guard, no-shot reminder pause, and 3-2-1 countdown`
+4. `ade07d5` — `feat(callout): add four self-made WebAudio sounds with mute button`
+5. `077493e` — `feat(callout): redesign first screen, side-by-side layout, connection recovery, and 683x680 no-scroll fit`
+6. `c4a7c4d` — `test(e2e): add Playwright e2e suite for playable round, 683x680 fit, and full-cycle timing`
+7. (this commit) — `docs(callout): record playable round in WebStorm log`
+
+Verification run on the prepared branch:
+- `npm test` (`vitest run`): 16 files, 106/106 tests passed.
+- `npm run build` (`tsc --noEmit && vite build`): exit 0.
+- `npm run test:e2e` (`tests/booth-soak.e2e.mjs`): exit 0, 0 console errors.
+- `npm run test:e2e:playable` (`tests/callout-playable.e2e.mjs`): exit 0, 0 console errors, 12 screenshots at 683×680 with zero overflow.
