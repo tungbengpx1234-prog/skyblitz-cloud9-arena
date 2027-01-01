@@ -990,3 +990,26 @@ body.caller-right-half .callout-shell {
     height: clamp(200px, 44vh, 320px);
   }
 }
+
+/* Round 3 (Claude 8287942031): hide practice stats at every screen size. */
+body.state-practice .hud-grid,
+body.state-practice .callshot-strip {
+  display: none !important;
+}
+
+/* Round 3: shape card height follows the content area width, not the window size. */
+.callout-shell {
+  container-type: inline-size;
+}
+body.session-compact .lane-block,
+.lane-block,
+#shooter-lanes .lane-block,
+body.state-reminder .lane-block,
+body.state-reminder #shooter-lanes .lane-block {
+  height: clamp(240px, min(46cqw, 54vh), 620px);
+}
+body.session-compact .shape-svg,
+.shape-svg {
+  width: clamp(72px, min(18cqw, 22vh), 220px);
+  height: clamp(72px, min(18cqw, 22vh), 220px);
+}

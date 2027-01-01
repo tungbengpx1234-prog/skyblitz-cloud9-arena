@@ -185,6 +185,8 @@ const sync = new CalloutSyncChannel({
 let started = false;
 let secondCallerBlocked = false;
 let shooterWindowRef: Window | null = null;
+let shooterOpenedOnLeft = false;
+let callerScreenWidth = 0;
 let wrongWindowTimer: ReturnType<typeof setTimeout> | null = null;
 
 function focusShooterWindow(): void {
@@ -665,13 +667,26 @@ function openShooterWindow(): void {
   } catch {
     shooterLeft = left;
   }
-  const wideCaller = window.innerWidth > availW * 0.6;
   const shooterOnLeftHere = shooterLeft >= left - 8 && shooterLeft < left + availW * 0.25;
-  const shifted = wideCaller && shooterOnLeftHere;
-  document.body.classList.toggle("caller-right-half", shifted);
-  if (callerPositionHintEl) callerPositionHintEl.hidden = shifted;
+  shooterOpenedOnLeft = shooterOnLeftHere;
+  callerScreenWidth = availW;
+  updateCallerRightHalf();
   focusShooterWindow();
 }
+
+function updateCallerRightHalf(): void {
+  const availW = typeof window.screen?.availWidth === "number" && window.screen.availWidth > 0 ? window.screen.availWidth : 1366;
+  const screenW = Math.max(callerScreenWidth, availW);
+  const wideCaller = window.innerWidth > screenW * 0.6;
+  const shifted = shooterOpenedOnLeft && wideCaller;
+  document.body.classList.toggle("caller-right-half", shifted);
+  if (callerPositionHintEl) callerPositionHintEl.hidden = shifted || shooterOpenedOnLeft;
+}
+
+window.addEventListener("resize", () => {
+  updateCallerRightHalf();
+  broadcastAndRender(Date.now());
+});
 
 openShooterBtn.addEventListener("click", openShooterWindow);
 
@@ -685,6 +700,7 @@ if (callerHeroBtn) {
     const now = Date.now();
     reloadNoticePending = false;
     engine.startMatch(now, pairNameInput.value, { practice: true, countdown: true });
+    engine.continuePractice(now);
     broadcastAndRender(now);
     focusShooterWindow();
   });
@@ -694,6 +710,7 @@ startBtn.addEventListener("click", () => {
   const now = Date.now();
   reloadNoticePending = false;
   engine.startMatch(now, pairNameInput.value, { practice: true, countdown: true });
+  engine.continuePractice(now);
   broadcastAndRender(now);
   focusShooterWindow();
 });
@@ -790,6 +807,7 @@ if (sync.getCallerOwnership() === "secondary") {
 window.setInterval(() => {
   const now = Date.now();
   engine.tick(now);
+  updateCallerRightHalf();
   broadcastAndRender(now);
 }, 50);
 
