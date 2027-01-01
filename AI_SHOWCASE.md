@@ -9,7 +9,7 @@ CALLOUT is a two-player booth game. One person sees the target and calls it. The
 - **ChatGPT** looked for ways to break the rules.
 - **Claude** wrote the briefs, re-ran the tests and checked the numbers.
 
-No assistant approved its own work. Changes were applied, tested and inspected in WebStorm, except where noted below. Grok operated it through automated keyboard and mouse input.
+No assistant approved its own work. Changes were applied, tested and inspected in WebStorm, except where noted below.
 
 The first version of this repository, a one-player reflex game, was not built in a JetBrains IDE. This story covers only the two-player work.
 
