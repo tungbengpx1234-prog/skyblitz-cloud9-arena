@@ -565,3 +565,43 @@ export class CalloutSyncChannel {
     this.setOwnership("owner");
   }
 }
+
+const ACTIVE_ROOM_KEY = "skyblitz_callout_active_room_v1";
+
+/** Records the room name currently hosted by an active Caller window so a misplaced Shooter can find it. */
+export function publishActiveCallerRoom(room: string, nowMs = Date.now()): void {
+  const storage = getLocalStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(ACTIVE_ROOM_KEY, JSON.stringify({ room, updatedAtMs: nowMs }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/** Returns another active Caller room seen within maxAgeMs, or null if none / same room. */
+export function findOtherActiveCallerRoom(
+  currentRoom: string,
+  nowMs = Date.now(),
+  maxAgeMs = 5000
+): string | null {
+  const storage = getLocalStorage();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(ACTIVE_ROOM_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { room?: unknown; updatedAtMs?: unknown };
+    if (
+      typeof parsed.room === "string" &&
+      parsed.room.trim() !== "" &&
+      parsed.room !== currentRoom &&
+      typeof parsed.updatedAtMs === "number" &&
+      nowMs - parsed.updatedAtMs <= maxAgeMs
+    ) {
+      return parsed.room;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

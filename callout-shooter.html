@@ -7,27 +7,45 @@
     <title>SKYBLITZ: CALLOUT · Screen 1 (SHOOTER)</title>
     <link rel="stylesheet" href="/src/callout/callout.css" />
   </head>
-  <body>
+  <body class="state-waiting">
     <div class="callout-shell">
       <header class="top-bar">
         <div>
-          <div class="role-title">SKYBLITZ: CALLOUT — SCREEN 1 (SHOOTER)</div>
-          <div class="role-sub">
-            Listen for the shape name (MOON, BOLT, FISH or KEY) and click that shape, or press keys 1 / 2 / 3 / 4 for its position. Some rounds have no real target: if the Caller says HOLD, do not shoot.
-          </div>
+          <div class="role-title">SKYBLITZ: CALLOUT — SHOOTER</div>
+          <div class="role-sub">You cannot see the real target. Listen, then press 1–4.</div>
         </div>
         <div class="pill-row">
-          <span class="pill" id="shooter-room-pill">ROOM: skyblitz-callout</span>
+          <span class="pill pre-match-hide" id="shooter-room-pill">ROOM: skyblitz-callout</span>
           <span class="pill disconnected" id="shooter-conn-pill">CALLER: DISCONNECTED</span>
-          <a class="btn" href="./index.html">1P Mode</a>
           <button type="button" class="btn" id="shooter-mute-btn" aria-pressed="false">Sound: ON</button>
           <a class="btn" id="open-caller-link" href="./callout-caller.html" target="_blank" rel="noopener">Open Caller Screen</a>
         </div>
       </header>
 
       <div class="alert-banner" id="shooter-alert"></div>
+      <div class="light-reminder-banner" id="shooter-light-reminder" role="status" hidden>
+        Press 1, 2, 3 or 4 (or click the matching shape) to shoot!
+      </div>
 
-      <section class="hud-grid">
+      <section class="hero-card" id="shooter-hero">
+        <p class="hero-role">You cannot see the real target. Listen, then press 1–4.</p>
+        <p class="hero-status" id="shooter-hero-status">Open the Caller screen in a second window to start.</p>
+        <a class="btn btn-primary btn-hero" id="shooter-hero-action" href="./callout-caller.html" target="_blank" rel="noopener">Open Caller Screen</a>
+      </section>
+
+      <section class="countdown-panel" id="shooter-countdown-panel" hidden>
+        <div class="countdown-label">GET READY — KEEP HANDS ON 1–4</div>
+        <div class="countdown-num" id="shooter-countdown-num">3</div>
+        <p class="countdown-sub">Listen to the Caller, then press 1, 2, 3 or 4.</p>
+      </section>
+
+      <section class="reminder-panel" id="shooter-reminder-panel" hidden>
+        <div class="reminder-title">PAUSED — PRESS 1, 2, 3 OR 4 TO CONTINUE</div>
+        <p class="reminder-body">Press key 1–4 (or click any shape below) to resume. Your wake press opens a fresh turn.</p>
+        <div class="reminder-timer" id="shooter-reminder-timer">20s left — clock paused</div>
+      </section>
+
+      <section class="hud-grid pre-match-hide">
         <div class="hud-box">
           <div class="hud-label">Time Left</div>
           <div class="hud-val" id="shooter-time">60.0s</div>
@@ -54,9 +72,9 @@
         <p class="practice-progress">If the call changes, follow the last one.</p>
         <p class="practice-skip">Played before? Press <kbd>S</kbd> to skip practice.</p>
       </section>
-      <div class="callshot-strip" id="shooter-callshot">Call-to-shot: -- ms</div>
+      <div class="callshot-strip pre-match-hide" id="shooter-callshot">Call-to-shot: -- ms</div>
 
-      <section class="stage-banner">
+      <section class="stage-banner pre-match-hide">
         <div class="stage-name" id="shooter-stage">WAITING FOR CALLER TO START</div>
         <div class="feedback-badge" id="shooter-feedback">READY</div>
       </section>

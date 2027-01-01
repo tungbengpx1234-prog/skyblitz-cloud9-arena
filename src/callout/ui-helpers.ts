@@ -112,7 +112,7 @@ export function shooterBadge(st: {
     case "HOLD_FAIL":
       return { text: "SHOT ON A HOLD (-300, STREAK RESET)", tone: "wrong" };
     case "PRACTICE_OK":
-      return { text: "PRACTICE: CORRECT!", tone: "hit" };
+      return { text: "That's it!", tone: "hit" };
     case "PRACTICE_RETRY":
       return { text: "PRACTICE: NOT THAT ONE — LISTEN AGAIN", tone: "wrong" };
     case "HIT":

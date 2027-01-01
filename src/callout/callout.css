@@ -667,3 +667,290 @@ body.session-compact .caller-command {
   font-weight: 900;
   letter-spacing: 0.02em;
 }
+
+/* === Playable round (A2, A4, B6, B7, C9): first screen, overlays, and 683x680 no-scroll fit === */
+.duplicate-caller-only {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  font-size: clamp(22px, 4vw, 32px);
+  font-weight: 800;
+  text-align: center;
+  color: #fef2f2;
+  background: var(--bg);
+}
+
+body.state-waiting .pre-match-hide,
+body.state-waiting .role-sub,
+body.state-waiting #caller-lanes,
+body.state-waiting #shooter-lanes,
+body.state-finished #caller-lanes,
+body.state-finished #shooter-lanes,
+body.state-finished #caller-command,
+body.state-finished .callshot-strip,
+body.state-countdown #caller-lanes,
+body.state-countdown #shooter-lanes,
+body.state-countdown #caller-command {
+  display: none !important;
+}
+
+.hero-card {
+  background: var(--panel);
+  border: 2px solid var(--panel-border);
+  border-radius: 14px;
+  padding: 24px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.hero-role {
+  margin: 0;
+  font-size: clamp(20px, 3.2vw, 28px);
+  font-weight: 800;
+  line-height: 1.25;
+  max-width: 560px;
+}
+
+.hero-status {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+  max-width: 520px;
+}
+
+.btn-hero {
+  font-size: 20px;
+  padding: 14px 28px;
+  border-radius: 10px;
+}
+
+.hero-hint {
+  margin: 0;
+  font-size: 13px;
+  color: #93c5fd;
+}
+
+.popup-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid var(--warn);
+  font-size: 14px;
+}
+
+.light-reminder-banner {
+  background: rgba(59, 130, 246, 0.2);
+  border: 2px solid #60a5fa;
+  color: #dbeafe;
+  border-radius: 8px;
+  padding: 6px 12px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.countdown-panel,
+.reminder-panel {
+  background: var(--panel);
+  border: 3px solid var(--warn);
+  border-radius: 12px;
+  padding: 14px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.countdown-panel {
+  border-color: #22c55e;
+  padding: 24px 16px;
+}
+
+.countdown-label,
+.reminder-title {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #fde047;
+}
+
+.countdown-label {
+  color: #86efac;
+}
+
+.countdown-num {
+  font-family: var(--font-mono), monospace;
+  font-size: clamp(64px, 16vh, 110px);
+  font-weight: 900;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.countdown-sub,
+.reminder-body {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.reminder-timer {
+  font-family: var(--font-mono), monospace;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fca5a5;
+}
+
+.unrecorded-note {
+  margin: 0 0 8px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fca5a5;
+}
+
+.playtest-drawer {
+  margin-top: auto;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+.playtest-drawer > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* Guarantee 683x680 side-by-side viewport fits EVERY state with zero scrolling (B7). */
+@media (max-width: 760px), (max-height: 720px) {
+  .callout-shell {
+    padding: 8px 10px 10px;
+    gap: 6px;
+  }
+  .top-bar {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .role-title {
+    font-size: 14px;
+  }
+  .role-sub {
+    font-size: 11px;
+  }
+  .btn {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .btn-hero {
+    font-size: 17px;
+    padding: 11px 22px;
+  }
+  .hud-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .hud-box {
+    padding: 4px 6px;
+  }
+  .hud-label {
+    font-size: 10px;
+  }
+  .hud-val {
+    font-size: 16px;
+  }
+  .lanes-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  body.state-practice .hud-grid,
+  body.state-practice .callshot-strip,
+  body.state-practice .stage-banner,
+  body.state-reminder .callshot-strip {
+    display: none !important;
+  }
+  .hud-grid {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 4px;
+  }
+  body.session-compact .lane-block,
+  .lane-block {
+    min-height: 0;
+    height: clamp(110px, 23vh, 165px);
+    padding: 6px 4px;
+    gap: 2px;
+  }
+  body.state-reminder .lane-block {
+    height: clamp(104px, 19vh, 136px);
+  }
+  body.session-compact .shape-svg,
+  .shape-svg {
+    width: clamp(36px, 8.5vh, 68px);
+    height: clamp(36px, 8.5vh, 68px);
+  }
+  body.session-compact .shape-word,
+  .shape-word {
+    font-size: clamp(14px, 2.6vh, 20px);
+  }
+  #shooter-lanes .lane-tag,
+  body.session-compact #shooter-lanes .lane-tag {
+    font-size: 24px;
+    padding: 1px 8px;
+  }
+  .practice-panel {
+    padding: 6px 10px;
+  }
+  body.session-compact .practice-role {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  body.session-compact .practice-progress,
+  body.session-compact .practice-skip {
+    font-size: 12px;
+    margin: 0 4px;
+  }
+  .caller-command,
+  body.session-compact .caller-command {
+    min-height: 40px;
+    font-size: clamp(22px, 4.5vh, 34px);
+    padding: 3px 8px;
+  }
+  .stage-banner {
+    padding: 5px 8px;
+  }
+  .stage-name {
+    font-size: 12px;
+  }
+  .feedback-badge {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  .tier-badge {
+    font-size: 28px;
+    margin: 4px 0 8px;
+  }
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .panel-card {
+    padding: 10px 12px;
+  }
+  .panel-card h2 {
+    font-size: 15px;
+    margin: 0 0 8px;
+  }
+}

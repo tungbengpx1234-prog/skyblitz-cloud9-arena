@@ -13,10 +13,10 @@ import {
   savePairResult,
 } from "./pair-leaderboard";
 import { renderShapeSlots, shapeName, shapeSvg } from "./shapes";
-import { CalloutSyncChannel } from "./sync";
+import { CalloutSyncChannel, publishActiveCallerRoom } from "./sync";
 import { CalloutAudio } from "./audio";
 import { resolveShotKeyPosition } from "./input";
-import { CALLER_RELOAD_NOTICE, callerCommand, isPlaytestMode, startButtonLabel, wasPageReloaded } from "./ui-helpers";
+import { callerCommand, isPlaytestMode, startButtonLabel, wasPageReloaded } from "./ui-helpers";
 import { LANES, LANE_SHAPES, type CalloutMatchSummary, type LaneId } from "./types";
 
 
@@ -56,6 +56,18 @@ if (callerMuteBtn) {
 }
 const alertBanner = document.getElementById("caller-alert") as HTMLDivElement;
 const wrongWindowBanner = document.getElementById("caller-wrong-window-banner") as HTMLDivElement | null;
+const duplicateCallerEl = document.getElementById("duplicate-caller-only") as HTMLDivElement | null;
+const callerShellEl = document.getElementById("caller-shell") as HTMLDivElement | null;
+const callerHeroEl = document.getElementById("caller-hero") as HTMLElement | null;
+const callerHeroStatusEl = document.getElementById("caller-hero-status") as HTMLParagraphElement | null;
+const callerHeroBtn = document.getElementById("caller-hero-btn") as HTMLButtonElement | null;
+const callerPositionHintEl = document.getElementById("caller-position-hint") as HTMLParagraphElement | null;
+const callerPopupFallbackEl = document.getElementById("caller-popup-fallback") as HTMLDivElement | null;
+const callerManualShooterLink = document.getElementById("caller-manual-shooter-link") as HTMLAnchorElement | null;
+const callerCountdownPanel = document.getElementById("caller-countdown-panel") as HTMLElement | null;
+const callerCountdownNum = document.getElementById("caller-countdown-num") as HTMLDivElement | null;
+const callerReminderPanel = document.getElementById("caller-reminder-panel") as HTMLElement | null;
+const callerReminderTimer = document.getElementById("caller-reminder-timer") as HTMLDivElement | null;
 
 const timeEl = document.getElementById("caller-time") as HTMLDivElement;
 const scoreEl = document.getElementById("caller-score") as HTMLDivElement;
@@ -196,17 +208,15 @@ function showWrongWindowNotice(): void {
   }, 3500);
 }
 
-/** Second Caller window in the same room: show the notice and never send state. */
+/** Second Caller window in the same room: show ONLY the single close notice and never send state (A4). */
 function showSecondCallerNotice(): void {
   secondCallerBlocked = true;
-  alertBanner.textContent = "This room already has a caller";
-  alertBanner.classList.add("visible");
-  stageEl.textContent = "This room already has a caller";
-  cueEl.textContent = "This room already has a caller";
-  connPill.textContent = "CALLER: NOT ACTIVE";
-  connPill.classList.remove("connected");
-  connPill.classList.add("disconnected");
-  for (const btn of [startBtn, resetBtn, applyConfigBtn, defaultConfigBtn, openShooterBtn]) {
+  if (callerShellEl) callerShellEl.hidden = true;
+  if (duplicateCallerEl) {
+    duplicateCallerEl.textContent = "Your Caller window is already open. Close this one.";
+    duplicateCallerEl.hidden = false;
+  }
+  for (const btn of [startBtn, resetBtn, applyConfigBtn, defaultConfigBtn, openShooterBtn, callerHeroBtn].filter(Boolean) as HTMLButtonElement[]) {
     btn.disabled = true;
   }
 }
@@ -234,8 +244,55 @@ function broadcastAndRender(nowMs: number): void {
     if (secondCallerBlocked || sync.getCallerOwnership() === "secondary") showSecondCallerNotice();
     return;
   }
+  publishActiveCallerRoom(room, nowMs);
   const callerState = engine.getCallerSnapshot(nowMs);
   const shooterState = engine.getShooterSnapshot(nowMs);
+
+  document.body.classList.toggle("state-waiting", callerState.status === "waiting");
+  document.body.classList.toggle("state-practice", callerState.status === "practice");
+  document.body.classList.toggle("state-countdown", callerState.status === "countdown");
+  document.body.classList.toggle("state-playing", callerState.status === "playing");
+  document.body.classList.toggle("state-reminder", callerState.status === "reminder_pause");
+  document.body.classList.toggle("state-finished", callerState.status === "finished");
+  document.body.classList.toggle("state-disconnected", callerState.status === "disconnected");
+
+  // Hero card on waiting screen (B6, A4)
+  if (callerHeroEl && callerHeroBtn && callerHeroStatusEl) {
+    callerHeroEl.hidden = callerState.status !== "waiting";
+    if (callerState.status === "waiting") {
+      if (callerManualShooterLink) {
+        callerManualShooterLink.href = `./callout-shooter.html?${serializeCalloutConfigToQuery(engine.getConfig(), room)}`;
+      }
+      if (!callerState.peerConnected) {
+        callerHeroBtn.textContent = "Open the Shooter window";
+        callerHeroStatusEl.textContent = reloadNoticePending
+          ? "Caller reloaded. Open or reconnect the Shooter window to start."
+          : "Open the Shooter window on the left half so both screens sit side by side.";
+      } else {
+        callerHeroBtn.textContent = "Start practice";
+        callerHeroStatusEl.textContent = reloadNoticePending
+          ? "Caller reloaded and reconnected. Press Start practice to begin."
+          : "Shooter connected! Put both windows side by side, then press Start practice.";
+        if (callerPopupFallbackEl) callerPopupFallbackEl.hidden = true;
+      }
+    }
+  }
+
+  // Countdown panel (C9)
+  if (callerCountdownPanel && callerCountdownNum) {
+    const showCd = callerState.status === "countdown" && callerState.countdownValue !== null;
+    callerCountdownPanel.hidden = !showCd;
+    if (showCd) callerCountdownNum.textContent = String(callerState.countdownValue);
+  }
+
+  // Reminder pause panel (A2)
+  if (callerReminderPanel && callerReminderTimer) {
+    const showRem = callerState.status === "reminder_pause";
+    callerReminderPanel.hidden = !showRem;
+    if (showRem) {
+      callerReminderTimer.textContent = `${callerState.reminderPauseRemainingSec ?? 20}s left — clock paused`;
+    }
+  }
 
   // Send strictly public Shooter state (zero secret answers)
   sync.send({
@@ -271,7 +328,11 @@ function broadcastAndRender(nowMs: number): void {
   renderCallerPractice(callerState);
   document.body.classList.toggle(
     "session-compact",
-    callerState.status === "practice" || callerState.status === "playing"
+    callerState.status === "practice" ||
+      callerState.status === "playing" ||
+      callerState.status === "countdown" ||
+      callerState.status === "reminder_pause" ||
+      callerState.status === "finished"
   );
   const callshotEl = document.getElementById("caller-callshot");
   if (callshotEl) {
@@ -286,13 +347,10 @@ function broadcastAndRender(nowMs: number): void {
   startBtn.textContent = startButtonLabel(Math.round(callerState.matchDurationMs / 1000));
   applyCallerLayout(callerState.lanes.map((l) => l.lane));
 
-  if (!callerState.peerConnected || callerState.status === "disconnected") {
+  if (callerState.status === "disconnected") {
     alertBanner.textContent =
       callerState.disconnectReason ||
-      "Shooter screen is not connected. Open Shooter screen in a second window to play.";
-    alertBanner.classList.add("visible");
-  } else if (reloadNoticePending && callerState.status === "waiting") {
-    alertBanner.textContent = CALLER_RELOAD_NOTICE;
+      "Shooter screen disconnected. Reopen or refocus the Shooter window to resume.";
     alertBanner.classList.add("visible");
   } else {
     if (callerState.status !== "waiting") reloadNoticePending = false;
@@ -394,14 +452,30 @@ function broadcastAndRender(nowMs: number): void {
     const sum = callerState.summary;
     if (callerState.status === "finished" && sum) {
       resultEl.hidden = false;
+      const unrecordedNote =
+        sum.recordable === false || sum.hits === 0
+          ? '<p class="unrecorded-note">0 hits — scored 0 and not recorded on the leaderboard.</p>'
+          : "";
       resultEl.innerHTML = `<div class="tier-badge">TIER: ${escapeHtml(sum.tier ?? "ROOKIE")}</div>
+        ${unrecordedNote}
         <div class="summary-grid">
           <div class="hud-box"><div class="hud-label">Pair Score</div><div class="hud-val">${sum.score}</div></div>
-          <div class="hud-box"><div class="hud-label">Match seed</div><div class="hud-val" style="font-size:20px">${escapeHtml(sum.seed ?? "--")}</div></div>
-          <div class="hud-box"><div class="hud-label">Final stretch</div><div class="hud-val" style="font-size:16px">${escapeHtml((sum.finalVariants ?? []).join(" + ") || "--")}</div></div>
+          <div class="hud-box"><div class="hud-label">Hits / Wrong</div><div class="hud-val">${sum.hits} / ${sum.wrongShots}</div></div>
           <div class="hud-box"><div class="hud-label">HOLD kept / shot</div><div class="hud-val">${sum.holdOk ?? 0} / ${sum.holdFails ?? 0}</div></div>
           <div class="hud-box"><div class="hud-label">Median call-to-shot</div><div class="hud-val">${fmtMs(sum.latencyAllHits.medianMs)}</div></div>
+        </div>
+        <div class="controls-row" style="justify-content:center; margin-top: 10px;">
+          <button type="button" class="btn btn-primary" id="caller-play-again-btn">Play Again</button>
         </div>`;
+      const playAgainBtn = document.getElementById("caller-play-again-btn") as HTMLButtonElement | null;
+      if (playAgainBtn) {
+        playAgainBtn.onclick = () => {
+          const at = Date.now();
+          engine.startMatch(at, pairNameInput.value, { practice: false, countdown: true });
+          broadcastAndRender(at);
+          focusShooterWindow();
+        };
+      }
     } else {
       resultEl.hidden = true;
     }
@@ -553,11 +627,53 @@ function downloadJson(filename: string, contents: string): void {
   URL.revokeObjectURL(url);
 }
 
-openShooterBtn.addEventListener("click", () => {
+function openShooterWindow(): void {
   const qs = serializeCalloutConfigToQuery(engine.getConfig(), room);
-  shooterWindowRef = window.open(`./callout-shooter.html?${qs}`, "skyblitz_callout_shooter", "width=1100,height=780");
+  const url = `./callout-shooter.html?${qs}`;
+  if (callerManualShooterLink) callerManualShooterLink.href = url;
+  const availW = typeof window.screen?.availWidth === "number" && window.screen.availWidth > 0 ? window.screen.availWidth : 1366;
+  const availH = typeof window.screen?.availHeight === "number" && window.screen.availHeight > 0 ? window.screen.availHeight : 768;
+  const scr = window.screen as (Screen & { availLeft?: number; availTop?: number }) | undefined;
+  const left = typeof scr?.availLeft === "number" ? scr.availLeft : 0;
+  const top = typeof scr?.availTop === "number" ? scr.availTop : 0;
+  const halfW = Math.max(640, Math.min(683, Math.floor(availW / 2)));
+  const winH = Math.max(640, Math.min(680, availH - 40));
+  const win = window.open(
+    url,
+    "skyblitz_callout_shooter",
+    `left=${left},top=${top},width=${halfW},height=${winH}`
+  );
+  shooterWindowRef = win;
+  if (!win) {
+    if (callerPopupFallbackEl) callerPopupFallbackEl.hidden = false;
+    return;
+  }
+  if (callerPopupFallbackEl) callerPopupFallbackEl.hidden = true;
+  try {
+    win.moveTo(left, top);
+  } catch {
+    // Browser may block moveTo
+  }
+  if (callerPositionHintEl) callerPositionHintEl.hidden = false;
   focusShooterWindow();
-});
+}
+
+openShooterBtn.addEventListener("click", openShooterWindow);
+
+if (callerHeroBtn) {
+  callerHeroBtn.addEventListener("click", () => {
+    const st = engine.getCallerSnapshot(Date.now());
+    if (!st.peerConnected) {
+      openShooterWindow();
+      return;
+    }
+    const now = Date.now();
+    reloadNoticePending = false;
+    engine.startMatch(now, pairNameInput.value, { practice: true, countdown: true });
+    broadcastAndRender(now);
+    focusShooterWindow();
+  });
+}
 
 startBtn.addEventListener("click", () => {
   const now = Date.now();

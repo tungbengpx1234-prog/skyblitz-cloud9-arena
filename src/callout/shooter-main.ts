@@ -1,11 +1,11 @@
 import { parseCalloutConfigFromSearch } from "./config";
-import { CalloutSyncChannel } from "./sync";
+import { CalloutSyncChannel, findOtherActiveCallerRoom } from "./sync";
 import { renderShapeSlots, shapeName } from "./shapes";
 import { SHOOTER_ROLE_LINE } from "./engine";
 import { LANES, type LaneId, type ShooterPublicState } from "./types";
 import { CalloutAudio, soundForTransition, type SoundTransitionSnapshot } from "./audio";
 import { isPracticeSkipKey, resolveShotKeyPosition } from "./input";
-import { shooterBadge } from "./ui-helpers";
+import { shooterBadge, wasPageReloaded } from "./ui-helpers";
 
 const params = new URLSearchParams(window.location.search);
 const room = (params.get("room") ?? "skyblitz-callout").trim() || "skyblitz-callout";
@@ -40,6 +40,15 @@ const stageEl = document.getElementById("shooter-stage") as HTMLDivElement;
 const feedbackEl = document.getElementById("shooter-feedback") as HTMLDivElement;
 const summaryCard = document.getElementById("shooter-summary-card") as HTMLElement;
 const summaryGrid = document.getElementById("shooter-summary-grid") as HTMLDivElement;
+const shooterHeroEl = document.getElementById("shooter-hero") as HTMLElement | null;
+const shooterHeroStatusEl = document.getElementById("shooter-hero-status") as HTMLParagraphElement | null;
+const shooterHeroAction = document.getElementById("shooter-hero-action") as HTMLAnchorElement | null;
+const shooterLightReminder = document.getElementById("shooter-light-reminder") as HTMLDivElement | null;
+const shooterCountdownPanel = document.getElementById("shooter-countdown-panel") as HTMLElement | null;
+const shooterCountdownNum = document.getElementById("shooter-countdown-num") as HTMLDivElement | null;
+const shooterReminderPanel = document.getElementById("shooter-reminder-panel") as HTMLElement | null;
+const shooterReminderTimer = document.getElementById("shooter-reminder-timer") as HTMLDivElement | null;
+const shooterReloaded = wasPageReloaded();
 
 const laneButtons: Record<LaneId, HTMLButtonElement> = {
   A: document.getElementById("lane-btn-A") as HTMLButtonElement,
@@ -112,11 +121,49 @@ const sync = new CalloutSyncChannel({
   },
 });
 
+function updateShooterHero(): void {
+  const status = currentState?.status ?? "waiting";
+  const showHero = !currentState || status === "waiting";
+  if (shooterHeroEl) shooterHeroEl.hidden = !showHero;
+  if (!showHero || !shooterHeroStatusEl || !shooterHeroAction) return;
+
+  if (peerConnected) {
+    shooterHeroStatusEl.textContent = shooterReloaded
+      ? "Reconnected after reload! Waiting for Caller to press Start practice."
+      : "Connected to Caller! Waiting for Caller to press Start practice.";
+    shooterHeroAction.hidden = true;
+    return;
+  }
+
+  const otherRoom = findOtherActiveCallerRoom(room);
+  if (otherRoom) {
+    shooterHeroStatusEl.textContent = `Caller is waiting in room "${otherRoom}", not "${room}".`;
+    const nextParams = new URLSearchParams(window.location.search);
+    nextParams.set("room", otherRoom);
+    shooterHeroAction.href = `./callout-shooter.html?${nextParams.toString()}`;
+    shooterHeroAction.removeAttribute("target");
+    shooterHeroAction.textContent = `Join room ${otherRoom}`;
+    shooterHeroAction.hidden = false;
+    return;
+  }
+
+  shooterHeroStatusEl.textContent = shooterReloaded
+    ? "Shooter reloaded and is not connected. Open or return to the Caller screen."
+    : "Open the Caller screen in a second window to start a match.";
+  shooterHeroAction.href = `./callout-caller.html${window.location.search}`;
+  shooterHeroAction.setAttribute("target", "_blank");
+  shooterHeroAction.textContent = "Open Caller Screen";
+  shooterHeroAction.hidden = false;
+}
+
 function renderConnection(connected: boolean, reason?: string): void {
   connPill.textContent = connected ? "CALLER: CONNECTED" : "CALLER: DISCONNECTED";
   connPill.classList.toggle("connected", connected);
   connPill.classList.toggle("disconnected", !connected);
-  if (!connected) {
+  // A4: hide "Open Caller Screen" button once connected to Caller
+  openCallerLink.hidden = connected;
+  updateShooterHero();
+  if (!connected && currentState && currentState.status !== "waiting") {
     alertBanner.textContent =
       reason || "Connection to Caller screen lost. Round paused — no points awarded.";
     alertBanner.classList.add("visible");
@@ -148,7 +195,10 @@ function applyShapeLayout(order: readonly LaneId[]): void {
 }
 
 function renderState(): void {
+  updateShooterHero();
   if (!currentState) {
+    document.body.classList.add("state-waiting");
+    document.body.classList.remove("state-practice", "state-countdown", "state-playing", "state-reminder", "state-finished", "state-disconnected");
     for (const lane of LANES) {
       laneButtons[lane].disabled = true;
       laneButtons[lane].className = "lane-block inactive";
@@ -157,13 +207,43 @@ function renderState(): void {
   }
 
   const st = currentState;
+  document.body.classList.toggle("state-waiting", st.status === "waiting");
+  document.body.classList.toggle("state-practice", st.status === "practice");
+  document.body.classList.toggle("state-countdown", st.status === "countdown");
+  document.body.classList.toggle("state-playing", st.status === "playing");
+  document.body.classList.toggle("state-reminder", st.status === "reminder_pause");
+  document.body.classList.toggle("state-finished", st.status === "finished");
+  document.body.classList.toggle("state-disconnected", st.status === "disconnected");
+
+  if (shooterLightReminder) {
+    shooterLightReminder.hidden = !(st.status === "playing" && st.noShotLightReminder);
+  }
+  if (shooterCountdownPanel && shooterCountdownNum) {
+    const showCd = st.status === "countdown" && st.countdownValue !== null;
+    shooterCountdownPanel.hidden = !showCd;
+    if (showCd) shooterCountdownNum.textContent = String(st.countdownValue);
+  }
+  if (shooterReminderPanel && shooterReminderTimer) {
+    const showRem = st.status === "reminder_pause";
+    shooterReminderPanel.hidden = !showRem;
+    if (showRem) {
+      shooterReminderTimer.textContent = `${st.reminderPauseRemainingSec ?? 20}s left — clock paused`;
+    }
+  }
   timeEl.textContent = `${(st.timeLeftMs / 1000).toFixed(1)}s`;
   scoreEl.textContent = String(st.score);
   streakEl.textContent = `${st.streak} (${st.longestStreak})`;
   wrongRateEl.textContent = `${st.wrongShotRatePct.toFixed(1)}%`;
 
   renderShooterPractice(st);
-  document.body.classList.toggle("session-compact", st.status === "practice" || st.status === "playing");
+  document.body.classList.toggle(
+    "session-compact",
+    st.status === "practice" ||
+      st.status === "playing" ||
+      st.status === "countdown" ||
+      st.status === "reminder_pause" ||
+      st.status === "finished"
+  );
   const cs = document.getElementById("shooter-callshot");
   if (cs) {
     cs.textContent =
@@ -198,7 +278,7 @@ function renderState(): void {
   feedbackEl.className = badge.tone ? `feedback-badge ${badge.tone}` : "feedback-badge";
   feedbackEl.textContent = badge.text;
 
-  if (st.status === "disconnected" || !peerConnected) {
+  if (st.status === "disconnected" || (!peerConnected && st.status !== "waiting")) {
     alertBanner.textContent =
       st.disconnectReason || "Connection lost between Caller and Shooter. Round paused, no points awarded.";
     alertBanner.classList.add("visible");
@@ -234,12 +314,10 @@ function renderState(): void {
     summaryGrid.innerHTML = `
       <div class="tier-badge" id="shooter-tier" style="grid-column: 1 / -1">TIER: ${s.tier ?? "ROOKIE"}</div>
       <div class="hud-box"><div class="hud-label">Final stretch</div><div class="hud-val" style="font-size:16px">${escapeHtml((s.finalVariants ?? []).join(" + ") || "--")}</div></div>
-      <div class="hud-box"><div class="hud-label">HOLD kept / shot</div><div class="hud-val">${s.holdOk ?? 0} / ${s.holdFails ?? 0}</div></div>
-      <div class="hud-box"><div class="hud-label">Pair</div><div class="hud-val" style="font-size:20px">${escapeHtml(s.pairName)}</div></div>
       <div class="hud-box"><div class="hud-label">Final Score</div><div class="hud-val">${s.score}</div></div>
-      <div class="hud-box"><div class="hud-label">Median call-to-shot time</div><div class="hud-val">${fmtMs(s.medianLatencyMs)}</div></div>
-      <div class="hud-box"><div class="hud-label">P90 call-to-shot time</div><div class="hud-val">${fmtMs(s.p90LatencyMs)}</div></div>
-      <div class="hud-box"><div class="hud-label">Wrong Shot Rate</div><div class="hud-val">${s.wrongShotRatePct.toFixed(1)}%</div></div>
+      <div class="hud-box"><div class="hud-label">Hits / Wrong</div><div class="hud-val">${s.hits} / ${s.wrongShots}</div></div>
+      <div class="hud-box"><div class="hud-label">HOLD kept / shot</div><div class="hud-val">${s.holdOk ?? 0} / ${s.holdFails ?? 0}</div></div>
+      <div class="hud-box"><div class="hud-label">Median call-to-shot</div><div class="hud-val">${fmtMs(s.medianLatencyMs)}</div></div>
       <div class="hud-box"><div class="hud-label">Longest Streak</div><div class="hud-val">${s.longestStreak}</div></div>
       <div class="hud-box"><div class="hud-label">Auto-Reset</div><div class="hud-val">${s.autoResetRemainingSec !== null ? s.autoResetRemainingSec + "s" : "Manual"}</div></div>
     `;
@@ -337,7 +415,15 @@ function renderShooterPractice(st: ShooterPublicState): void {
       progress.textContent =
         st.lastFeedback === "PRACTICE_RETRY"
           ? "Not that one. Listen again and press 1–4."
-          : `Cleared ${pr.cleared}/2. Listen, then press 1–4.`;
+          : pr.roundIndex === 1
+            ? "Listen. Press the number under that shape."
+            : `Cleared ${pr.cleared}/2. Listen, then press 1–4.`;
     }
   }
 }
+
+setInterval(() => {
+  if (!peerConnected && (!currentState || currentState.status === "waiting")) {
+    updateShooterHero();
+  }
+}, 1000);
