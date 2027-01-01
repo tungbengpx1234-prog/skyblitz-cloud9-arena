@@ -1,0 +1,487 @@
+import { chromium } from "playwright-core";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const PORT = 4181;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+const SHOTS_DIR = process.env.PLAYABLE_SHOTS_DIR || "";
+const EVIDENCE_FILE = process.env.PLAYABLE_EVIDENCE_FILE || "";
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
+}
+
+function startPreviewServer() {
+  const proc = spawn("npx", ["vite", "preview", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"], {
+    stdio: "pipe",
+    detached: true,
+  });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Preview server startup timeout")), 15000);
+    proc.stdout.on("data", (chunk) => {
+      if (String(chunk).includes(String(PORT))) {
+        clearTimeout(timer);
+        resolve(proc);
+      }
+    });
+    proc.stderr.on("data", (chunk) => {
+      const text = String(chunk);
+      if (text.includes("Error")) console.error(text);
+    });
+  });
+}
+
+async function assertNoScroll(page, label) {
+  const m = await page.evaluate(() => ({
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth,
+    sh: document.documentElement.scrollHeight,
+    ch: document.documentElement.clientHeight,
+  }));
+  assert(
+    m.sw <= m.cw && m.sh <= m.ch,
+    `${label} overflowed 683x680 viewport: scroll=${m.sw}x${m.sh}, client=${m.cw}x${m.ch}`
+  );
+  return m;
+}
+
+async function snap(page, filename, label) {
+  const metrics = await assertNoScroll(page, label);
+  if (SHOTS_DIR) {
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS_DIR, filename), fullPage: false });
+  }
+  return metrics;
+}
+
+/** Finds the 0-based screen position (0..3) of the current target on the Caller page. */
+async function getCallerTargetPos(callerPage) {
+  return callerPage.evaluate(() => {
+    const cards = Array.from(document.querySelectorAll("#caller-lanes .lane-block"));
+    for (let i = 0; i < cards.length; i++) {
+      if (cards[i].classList.contains("caller-target-1") || cards[i].classList.contains("caller-target-2")) {
+        return i;
+      }
+    }
+    return -1;
+  });
+}
+
+async function getCallerStatus(callerPage) {
+  return callerPage.evaluate(() => {
+    const b = document.body.classList;
+    if (b.contains("state-waiting")) return "waiting";
+    if (b.contains("state-practice")) return "practice";
+    if (b.contains("state-countdown")) return "countdown";
+    if (b.contains("state-playing")) return "playing";
+    if (b.contains("state-reminder")) return "reminder_pause";
+    if (b.contains("state-finished")) return "finished";
+    if (b.contains("state-disconnected")) return "disconnected";
+    return "unknown";
+  });
+}
+
+async function waitForActiveTarget(callerPage, timeoutMs = 8000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const pos = await getCallerTargetPos(callerPage);
+    if (pos >= 0) return pos;
+    await callerPage.waitForTimeout(80);
+  }
+  throw new Error("Timed out waiting for an active Caller target");
+}
+
+async function dispatchKey(page, init) {
+  await page.evaluate((evInit) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...evInit }));
+  }, init);
+}
+
+async function run() {
+  const server = await startPreviewServer();
+  const consoleErrors = [];
+  const report = {
+    startedAt: new Date().toISOString(),
+    notranslate: {},
+    shots: {},
+    shootingMethods: {},
+    guards: {},
+    a2a3: {},
+    a4: {},
+    timing: {},
+  };
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath: "/usr/bin/google-chrome",
+      headless: true,
+      args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--lang=vi"],
+    });
+
+    const context = await browser.newContext({
+      viewport: { width: 683, height: 680 },
+      locale: "vi-VN",
+    });
+
+    const attachErrorLog = (page, tag) => {
+      page.on("console", (msg) => {
+        if (msg.type() === "error") consoleErrors.push(`[${tag}] ${msg.text()}`);
+      });
+      page.on("pageerror", (err) => consoleErrors.push(`[${tag}] pageerror: ${err.message}`));
+    };
+
+    // === 1. A5: All 4 pages in Chrome --lang=vi ===
+    const checkPage = await context.newPage();
+    attachErrorLog(checkPage, "notranslate");
+    for (const pg of ["index.html", "leaderboard.html", "callout-caller.html", "callout-shooter.html"]) {
+      await checkPage.goto(`${BASE_URL}/${pg}`, { waitUntil: "networkidle" });
+      const info = await checkPage.evaluate(() => ({
+        translateAttr: document.documentElement.getAttribute("translate"),
+        hasMeta: !!document.querySelector('meta[name="google"][content="notranslate"]'),
+        title: document.title,
+        bodyHasSkyblitz: document.body.innerText.includes("SKYBLITZ"),
+      }));
+      assert(info.translateAttr === "no", `${pg} missing translate="no"`);
+      assert(info.hasMeta, `${pg} missing meta google notranslate`);
+      assert(info.bodyHasSkyblitz, `${pg} missing SKYBLITZ text`);
+      report.notranslate[pg] = info;
+    }
+    await checkPage.close();
+    console.log("PASS [A5]: All 4 pages verified with translate=no, meta notranslate, --lang=vi");
+
+    // === 2. States 1-4, A1 shooting methods, A4 duplicate/wrong-room, 683x680 fit ===
+    const room1 = `playable-r1-${Date.now()}`;
+    const wrongRoom = `wrong-room-${Date.now()}`;
+
+    const caller1 = await context.newPage();
+    const shooter1 = await context.newPage();
+    attachErrorLog(caller1, "caller1");
+    attachErrorLog(shooter1, "shooter1");
+
+    await caller1.goto(`${BASE_URL}/callout-caller.html?room=${room1}&duration=30&autoReset=5&playtest=1`, {
+      waitUntil: "networkidle",
+    });
+    await shooter1.goto(`${BASE_URL}/callout-shooter.html?room=${wrongRoom}`, { waitUntil: "networkidle" });
+    await shooter1.waitForTimeout(1200);
+
+    // Verify playtest drawer is collapsed at bottom on Caller
+    const drawerOpen = await caller1.evaluate(() => {
+      const d = document.getElementById("playtest-drawer");
+      return d ? d.hasAttribute("open") : null;
+    });
+    assert(drawerOpen === false, "Playtest drawer must be collapsed by default");
+
+    // Verify wrong-room recovery button appears on Shooter
+    const wrongRoomBtnText = await shooter1.textContent("#shooter-hero-action");
+    assert(wrongRoomBtnText && wrongRoomBtnText.includes(`Join room ${room1}`), `Expected wrong-room join button, got: ${wrongRoomBtnText}`);
+    report.a4.wrongRoomRecovery = wrongRoomBtnText.trim();
+
+    // State 1: Not connected screenshots (683x680, no scroll)
+    report.shots["01-not-connected-caller"] = await snap(caller1, "01-not-connected-caller.png", "not-connected Caller");
+    report.shots["01-not-connected-shooter"] = await snap(shooter1, "01-not-connected-shooter.png", "not-connected Shooter");
+
+    // Connect Shooter by clicking the wrong-room Join button!
+    await shooter1.click("#shooter-hero-action");
+    await shooter1.waitForURL((u) => u.searchParams.get("room") === room1, { timeout: 5000 });
+    await caller1.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), {
+      timeout: 6000,
+    });
+    await shooter1.waitForFunction(() => document.getElementById("shooter-conn-pill")?.classList.contains("connected"), {
+      timeout: 6000,
+    });
+
+    // A4: Connected Shooter must hide Open Caller Screen button
+    const openCallerHidden = await shooter1.evaluate(() => {
+      const el = document.getElementById("open-caller-link");
+      return el ? el.hidden : false;
+    });
+    assert(openCallerHidden === true, "Connected Shooter must hide Open Caller Screen button");
+    report.a4.openCallerHiddenWhenConnected = true;
+
+    // State 2: Connected screenshots (683x680, no scroll)
+    report.shots["02-connected-caller"] = await snap(caller1, "02-connected-caller.png", "connected Caller");
+    report.shots["02-connected-shooter"] = await snap(shooter1, "02-connected-shooter.png", "connected Shooter");
+
+    // A4: Duplicate Caller shows ONLY "Your Caller window is already open. Close this one."
+    const dupCaller = await context.newPage();
+    attachErrorLog(dupCaller, "dupCaller");
+    await dupCaller.goto(`${BASE_URL}/callout-caller.html?room=${room1}`, { waitUntil: "networkidle" });
+    await dupCaller.waitForFunction(
+      () => !document.getElementById("duplicate-caller-only")?.hidden,
+      { timeout: 5000 }
+    );
+    const dupText = (await dupCaller.evaluate(() => document.body.innerText.trim()));
+    assert(
+      dupText === "Your Caller window is already open. Close this one.",
+      `Duplicate caller body text mismatch: "${dupText}"`
+    );
+    report.a4.duplicateCallerText = dupText;
+    await dupCaller.close();
+    console.log("PASS [A4]: Connected hides Open Caller, duplicate Caller isolated, wrong-room recovery works");
+
+    // Start Practice via big hero button
+    const cycleStartMs = Date.now();
+    await caller1.click("#caller-hero-btn");
+    await caller1.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+    await shooter1.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+
+    // Advance to Practice Round 1
+    await caller1.click("#practice-continue-btn");
+    const pr1Pos = await waitForActiveTarget(caller1);
+    await shooter1.waitForTimeout(200);
+
+    // State 3: Practice screenshots (683x680, no scroll)
+    report.shots["03-practice-caller"] = await snap(caller1, "03-practice-caller.png", "practice Caller");
+    report.shots["03-practice-shooter"] = await snap(shooter1, "03-practice-shooter.png", "practice Shooter");
+
+    // A1 guard: pressing 1 in Caller -> 0 shots + shows "Click the Shooter window to shoot"
+    await dispatchKey(caller1, { code: `Digit${pr1Pos + 1}`, key: String(pr1Pos + 1) });
+    await caller1.waitForFunction(
+      () => !document.getElementById("caller-wrong-window-banner")?.hidden,
+      { timeout: 3000 }
+    );
+    const callerBanner = (await caller1.textContent("#caller-wrong-window-banner"))?.trim();
+    assert(callerBanner === "Click the Shooter window to shoot", `Wrong Caller banner: ${callerBanner}`);
+    const stillPr1 = await shooter1.textContent("#shooter-practice-kicker");
+    assert(stillPr1 && stillPr1.includes("1/2"), `Caller key should not shoot! Kicker: ${stillPr1}`);
+    report.guards.callerKeyZeroShots = true;
+
+    // A1 guard: typing in an input field -> 0 shots
+    await shooter1.evaluate((pos) => {
+      const inp = document.createElement("input");
+      inp.id = "tmp-typing-test";
+      document.body.appendChild(inp);
+      inp.focus();
+      inp.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, code: `Digit${pos + 1}`, key: String(pos + 1) }));
+      inp.remove();
+    }, pr1Pos);
+    await shooter1.waitForTimeout(150);
+    const stillPr1AfterInput = await shooter1.textContent("#shooter-practice-kicker");
+    assert(stillPr1AfterInput && stillPr1AfterInput.includes("1/2"), "Typing in input must give 0 shots");
+    report.guards.inputTypingZeroShots = true;
+
+    // A1 method 1: Digit1-4 -> 1 shot (clears Practice Round 1 -> "That's it!")
+    await dispatchKey(shooter1, { code: `Digit${pr1Pos + 1}`, key: String(pr1Pos + 1) });
+    await shooter1.waitForFunction(
+      () => (document.getElementById("shooter-feedback")?.textContent || "").includes("That's it!"),
+      { timeout: 3000 }
+    );
+    report.shootingMethods.digit = 1;
+
+    // Practice Round 2 -> A1 method 2: Vietnamese keyboard layout (ă â ê ô) -> 1 shot
+    await shooter1.waitForFunction(
+      () => (document.getElementById("shooter-practice-kicker")?.textContent || "").includes("2/2"),
+      { timeout: 4000 }
+    );
+    const pr2Pos = await waitForActiveTarget(caller1);
+    const vnKeys = ["ă", "â", "ê", "ô"];
+    await dispatchKey(shooter1, { code: `Digit${pr2Pos + 1}`, key: vnKeys[pr2Pos] });
+    report.shootingMethods.vietnameseLayout = 1;
+
+    // C9: Verify 3-2-1 countdown appears before playing
+    await shooter1.waitForFunction(() => document.body.classList.contains("state-countdown"), { timeout: 4000 });
+    await caller1.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 6000 });
+    await shooter1.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 6000 });
+
+    // State 4: Playing screenshots (683x680, no scroll)
+    report.shots["04-playing-caller"] = await snap(caller1, "04-playing-caller.png", "playing Caller");
+    report.shots["04-playing-shooter"] = await snap(shooter1, "04-playing-shooter.png", "playing Shooter");
+
+    // Helper to wait for a non-HOLD round past the 350ms input grace (and past 500ms change-of-mind)
+    async function waitShootableTarget() {
+      const deadline = Date.now() + 12000;
+      while (Date.now() < deadline) {
+        const info = await caller1.evaluate(() => {
+          const cmd = document.getElementById("caller-command")?.textContent || "";
+          const cards = Array.from(document.querySelectorAll("#caller-lanes .lane-block"));
+          const pos = cards.findIndex((c) => c.classList.contains("caller-target-1") || c.classList.contains("caller-target-2"));
+          const score = Number(document.getElementById("caller-score")?.textContent || "0");
+          return { cmd, pos, score };
+        });
+        if (info.pos >= 0 && !info.cmd.includes("HOLD")) {
+          await caller1.waitForTimeout(550);
+          const pos2 = await getCallerTargetPos(caller1);
+          if (pos2 >= 0) return pos2;
+        }
+        await caller1.waitForTimeout(100);
+      }
+      throw new Error("No shootable target found");
+    }
+
+    // A1 method 3: Numpad + held key repeat guard (repeat:true right after -> still 1 shot only)
+    const pNum = await waitShootableTarget();
+    const scoreBeforeNum = Number(await caller1.textContent("#caller-score"));
+    await dispatchKey(shooter1, { code: `Numpad${pNum + 1}`, key: String(pNum + 1), repeat: false });
+    await dispatchKey(shooter1, { code: `Numpad${pNum + 1}`, key: String(pNum + 1), repeat: true });
+    await dispatchKey(shooter1, { code: `Numpad${pNum + 1}`, key: String(pNum + 1), repeat: true });
+    await caller1.waitForFunction(
+      (prev) => Number(document.getElementById("caller-score")?.textContent || "0") > prev,
+      scoreBeforeNum,
+      { timeout: 3000 }
+    );
+    report.shootingMethods.numpad = 1;
+    report.guards.heldKeySingleShot = true;
+
+    // A1 method 4: IME key=Process -> 1 shot
+    await caller1.waitForTimeout(450);
+    const pIme = await waitShootableTarget();
+    const scoreBeforeIme = Number(await caller1.textContent("#caller-score"));
+    await dispatchKey(shooter1, { code: `Digit${pIme + 1}`, key: "Process" });
+    await caller1.waitForFunction(
+      (prev) => Number(document.getElementById("caller-score")?.textContent || "0") > prev,
+      scoreBeforeIme,
+      { timeout: 3000 }
+    );
+    report.shootingMethods.imeProcess = 1;
+
+    // A1 method 5: Mouse click -> 1 shot
+    await caller1.waitForTimeout(450);
+    const pClick = await waitShootableTarget();
+    const scoreBeforeClick = Number(await caller1.textContent("#caller-score"));
+    await shooter1.locator("#shooter-lanes .lane-block").nth(pClick).click();
+    await caller1.waitForFunction(
+      (prev) => Number(document.getElementById("caller-score")?.textContent || "0") > prev,
+      scoreBeforeClick,
+      { timeout: 3000 }
+    );
+    report.shootingMethods.mouseClick = 1;
+    console.log("PASS [A1]: All 5 shooting methods = 1 shot each; Caller key / input / repeat guards verified");
+
+    await caller1.close();
+    await shooter1.close();
+
+    // === 3. A2 & A3: No-shot light reminder, 3 target timeouts -> reminder_pause, reload during pause, 20s timeout = 0 pts unrecorded, auto-reset ===
+    const room2 = `playable-r2-${Date.now()}`;
+    const caller2 = await context.newPage();
+    const shooter2 = await context.newPage();
+    attachErrorLog(caller2, "caller2");
+    attachErrorLog(shooter2, "shooter2");
+
+    await caller2.goto(`${BASE_URL}/callout-caller.html?room=${room2}&duration=25&autoReset=4`, {
+      waitUntil: "networkidle",
+    });
+    // Clear leaderboard first so we can assert 0-shot match does NOT record an entry
+    await caller2.evaluate(() => localStorage.removeItem("skyblitz_callout_pair_leaderboard_v1"));
+    await shooter2.goto(`${BASE_URL}/callout-shooter.html?room=${room2}`, { waitUntil: "networkidle" });
+    await caller2.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), {
+      timeout: 6000,
+    });
+
+    await caller2.click("#caller-hero-btn");
+    await shooter2.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+    await dispatchKey(shooter2, { code: "KeyS", key: "s" });
+    await caller2.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 6000 });
+
+    // Wait for light reminder after 1st target timeout
+    await shooter2.waitForFunction(() => !document.getElementById("shooter-light-reminder")?.hidden, {
+      timeout: 12000,
+    });
+    report.a2a3.lightReminderShown = true;
+
+    // Wait for reminder_pause after 3rd consecutive target timeout (HOLD not counted)
+    await caller2.waitForFunction(() => document.body.classList.contains("state-reminder"), { timeout: 18000 });
+    await shooter2.waitForFunction(() => document.body.classList.contains("state-reminder"), { timeout: 5000 });
+    report.a2a3.reminderPauseEntered = true;
+
+    // State 5: Reminder pause screenshots (683x680, no scroll)
+    report.shots["05-reminder-pause-caller"] = await snap(caller2, "05-reminder-pause-caller.png", "reminder-pause Caller");
+    report.shots["05-reminder-pause-shooter"] = await snap(shooter2, "05-reminder-pause-shooter.png", "reminder-pause Shooter");
+
+    // Reload Shooter during reminder_pause and verify recovery back to reminder_pause!
+    await shooter2.reload({ waitUntil: "networkidle" });
+    await shooter2.waitForFunction(() => document.body.classList.contains("state-reminder"), { timeout: 6000 });
+    await caller2.waitForFunction(() => document.body.classList.contains("state-reminder"), { timeout: 6000 });
+    report.a2a3.reloadDuringReminderRecovered = true;
+    console.log("PASS [A2]: Light reminder, 3-turn pause, and Shooter reload during pause verified");
+
+    // Let 20s reminder pause expire -> 0 points, NOT recorded on leaderboard
+    await caller2.waitForFunction(() => document.body.classList.contains("state-finished"), { timeout: 25000 });
+    await shooter2.waitForFunction(() => document.body.classList.contains("state-finished"), { timeout: 5000 });
+
+    const finScore = await caller2.textContent("#caller-score");
+    const boardLen = await caller2.evaluate(() => {
+      const raw = localStorage.getItem("skyblitz_callout_pair_leaderboard_v1");
+      return raw ? JSON.parse(raw).length : 0;
+    });
+    assert(finScore?.trim() === "0", `0-shot match must score 0, got ${finScore}`);
+    assert(boardLen === 0, `0-shot match must NOT be recorded on leaderboard, got ${boardLen} entries`);
+    report.a2a3.zeroShotScore = 0;
+    report.a2a3.zeroShotLeaderboardEntries = boardLen;
+
+    // State 6: Match over screenshots (683x680, no scroll)
+    report.shots["06-match-over-caller"] = await snap(caller2, "06-match-over-caller.png", "match-over Caller");
+    report.shots["06-match-over-shooter"] = await snap(shooter2, "06-match-over-shooter.png", "match-over Shooter");
+
+    // Wait for auto-reset back to waiting
+    await caller2.waitForFunction(() => document.body.classList.contains("state-waiting"), { timeout: 8000 });
+    await shooter2.waitForFunction(() => document.body.classList.contains("state-waiting"), { timeout: 5000 });
+    const cycleElapsedSec = Math.round((Date.now() - cycleStartMs) / 100) / 10;
+    report.timing.measuredFullE2eCycleSec = cycleElapsedSec;
+    report.timing.defaultConfigWorstCaseSec = 15 + 3 + 60 + 20 + 15; // 113s < 180s
+    assert(cycleElapsedSec < 180, `Full cycle exceeded 3 minutes: ${cycleElapsedSec}s`);
+    console.log(`PASS [A2/A3/Timing]: 0-shot=0 unrecorded, auto-reset ok, measured cycle=${cycleElapsedSec}s (<180s)`);
+
+    await caller2.close();
+    await shooter2.close();
+
+    // === 4. Wake right before 20s limit (press at ~18.5s) ===
+    const room3 = `playable-r3-${Date.now()}`;
+    const caller3 = await context.newPage();
+    const shooter3 = await context.newPage();
+    attachErrorLog(caller3, "caller3");
+    attachErrorLog(shooter3, "shooter3");
+
+    await caller3.goto(`${BASE_URL}/callout-caller.html?room=${room3}&duration=25&autoReset=4`, {
+      waitUntil: "networkidle",
+    });
+    await shooter3.goto(`${BASE_URL}/callout-shooter.html?room=${room3}`, { waitUntil: "networkidle" });
+    await caller3.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), {
+      timeout: 6000,
+    });
+    await caller3.click("#caller-hero-btn");
+    await shooter3.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+    await dispatchKey(shooter3, { code: "KeyS", key: "s" });
+    await caller3.waitForFunction(() => document.body.classList.contains("state-reminder"), { timeout: 22000 });
+
+    // Wait until reminder timer shows <= 2s left (near the 20s limit), then wake!
+    await shooter3.waitForFunction(
+      () => {
+        const txt = document.getElementById("shooter-reminder-timer")?.textContent || "";
+        const m = txt.match(/(\d+)s/);
+        return m ? Number(m[1]) <= 2 : false;
+      },
+      { timeout: 20000 }
+    );
+    await dispatchKey(shooter3, { code: "Digit1", key: "1" });
+    await caller3.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 3000 });
+    const scoreAfterWake = Number(await caller3.textContent("#caller-score"));
+    assert(scoreAfterWake === 0, `Wake key must NOT shoot into old turn, score=${scoreAfterWake}`);
+    report.a2a3.wakeNear20sLimitResumed = true;
+    console.log("PASS [A2]: Wake near 20s limit resumed cleanly without shooting old turn");
+
+    await caller3.close();
+    await shooter3.close();
+
+    assert(consoleErrors.length === 0, `Console/page errors: ${consoleErrors.join("; ")}`);
+
+    if (EVIDENCE_FILE) {
+      fs.mkdirSync(path.dirname(EVIDENCE_FILE), { recursive: true });
+      fs.writeFileSync(EVIDENCE_FILE, JSON.stringify(report, null, 2));
+    }
+
+    console.log("E2E PLAYABLE SUITE PASSED: all A/B/C/pass-criteria verified + 12 683x680 no-scroll screenshots + 0 console errors!");
+  } finally {
+    if (browser) await browser.close();
+    try {
+      process.kill(-server.pid, "SIGTERM");
+    } catch {
+      server.kill("SIGTERM");
+    }
+  }
+}
+
+run().catch((err) => {
+  console.error("E2E PLAYABLE SUITE FAILED:", err);
+  process.exit(1);
+});

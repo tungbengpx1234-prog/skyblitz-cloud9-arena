@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
     "test": "vitest run",
-    "test:e2e": "node tests/booth-soak.e2e.mjs"
+    "test:e2e": "node tests/booth-soak.e2e.mjs",
+    "test:e2e:playable": "node tests/callout-playable.e2e.mjs"
   },
   "devDependencies": {
     "jsdom": "^26.1.0",
