@@ -950,7 +950,7 @@ export class CalloutEngine {
       stageTitle: stageTitleFor(stage),
       roundNumber: this.roundNumber,
       roundActive: this.roundActive && (this.status === "playing" || inPractice),
-      requiredSteps: this.roundKind === "pair" && !inPractice ? 2 : 1,
+      requiredSteps: this.roundKind === "pair" && !inPractice && this.completedSteps >= 1 ? 2 : 1,
       completedSteps: this.completedSteps,
       lanes,
       score: this.score,
