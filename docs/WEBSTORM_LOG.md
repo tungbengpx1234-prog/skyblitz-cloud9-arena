@@ -230,3 +230,27 @@ Verification run on the prepared branch:
 - `npm run build` (`tsc --noEmit && vite build`): exit 0.
 - `npm run test:e2e` (`tests/booth-soak.e2e.mjs`): exit 0, 0 console errors.
 - `npm run test:e2e:playable` (`tests/callout-playable.e2e.mjs`): exit 0, 0 console errors, 12 screenshots at 683×680 with zero overflow.
+
+## Layout follow-up after Claude review 8286805192 (02/01/2027, UTC+7)
+
+Branch: `feat/callout-playable-20270102`, starting from `9eafef62`. Not merged into `main`.
+
+Claude's review 8286805192 passed shooting, reminders and scoring, and blocked on layout: on a 1366×768 laptop the Shooter opens on the left half and covers the left part of the Caller. It also asked for taller shape cards and a taller "SAY:" line at 683×680, and for evidence files saved as `.txt` because `.gitignore` ignores `*.log`.
+
+The layout edits and the new e2e case were typed in the WebStorm editor, following `round2/TYPING-SCRIPT.md`. They were not applied as a patch. `test`, `build` and `test:e2e:playable` were run from the npm scripts in `package.json` inside WebStorm, and `git diff 9eafef6 HEAD` was compared with the prepared reference diff (identical apart from index lines). This log entry was prepared as text and pasted into the editor.
+
+Changes:
+- `src/callout/caller-main.ts`: after the Caller opens the Shooter, add `caller-right-half` on `<body>` only when the Caller is wider than 60% of the screen and the Shooter window is on the left part of the same screen. When that class is set, the "side by side" sentences and the drag hint are not shown.
+- `src/callout/callout.css`: `body.caller-right-half .callout-shell` uses `margin-left: 50vw`. At 683×680 the shape cards, the shape drawings and the "SAY:" line are taller.
+- `tests/callout-playable.e2e.mjs`: added a 1366×768 case. It opens the Shooter from the Caller button, checks that no visible Caller element starts inside the left 683 px in all six states, and writes one overlap composite per state.
+
+Commits:
+1. `fe2ed77` — `fix(callout): move Caller to the right half when the Shooter opens on the left, taller cards`
+2. `5b10321` — `test(e2e): 1366x768 overlap check, no Caller element in the left 683 px`
+3. (this commit) — `docs(callout): record layout follow-up in WebStorm log`
+
+Results:
+- `npm test`: 16 files, 106/106 passed.
+- `npm run build`: exit 0.
+- `npm run test:e2e` (booth soak): passed, 0 console errors, run on the prepared files outside the IDE.
+- `npm run test:e2e:playable`: passed, including `PASS [layout]` for not connected, connected, practice, playing, reminder pause and match over.
