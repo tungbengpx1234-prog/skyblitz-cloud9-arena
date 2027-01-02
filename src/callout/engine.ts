@@ -19,6 +19,7 @@ import {
   type CalloutMatchSummary,
   type CalloutStage,
   type CalloutStatus,
+  type CallerPaintRef,
   type LaneId,
   type LatencyTurnRecord,
   type PairTier,
@@ -82,6 +83,9 @@ export const PACE = {
   gapStartMs: 350,
   gapEndMs: 200,
 } as const;
+
+/** Pair round, step 2: after target #1 is hit, target #2 gets at least this long (Claude 8301490176). */
+export const PAIR_SECOND_WINDOW_MS = PACE.timeoutEndMs;
 
 function lerp(a: number, b: number, f: number): number {
   return Math.round(a + (b - a) * Math.max(0, Math.min(1, f)));
@@ -147,6 +151,8 @@ export class CalloutEngine {
   private shiftedCount = 0;
   private secondTargetUnlockAtMs: number | null = null;
   private activeAnswerShownAtMs = 0;
+  /** Pair step 2: the Caller's paint confirmation for target #2 is accepted only once per turn. */
+  private pairSecondPaintConfirmed = false;
 
   // Public visual state for Shooter (always safe)
   private laneVisuals: Record<LaneId, ShooterLaneVisualState> = {
@@ -468,8 +474,26 @@ export class CalloutEngine {
    * Called by the Caller UI right after it paints the newly revealed answer
    * so latency measures real visual-presentation-to-click time.
    */
-  markCallerAnswerPainted(shownAtMs: number): void {
-    if (this.status === "playing" && this.roundActive && shownAtMs >= this.activeAnswerShownAtMs) {
+  markCallerAnswerPainted(shownAtMs: number, painted?: CallerPaintRef): void {
+    if (this.status !== "playing" || !this.roundActive) return;
+    if (this.roundKind === "pair" && this.completedSteps === 1) {
+      // Step 2: only the first confirmation captured for this match, this round and step 2 counts.
+      // A missing or mismatched reference, or a repeat, leaves the anchor and the deadline unchanged.
+      if (
+        !painted ||
+        painted.matchId !== this.matchId ||
+        painted.roundNumber !== this.roundNumber ||
+        painted.stepIndex !== 2 ||
+        this.pairSecondPaintConfirmed
+      ) {
+        return;
+      }
+      this.pairSecondPaintConfirmed = true;
+      if (shownAtMs >= this.activeAnswerShownAtMs) this.activeAnswerShownAtMs = shownAtMs;
+      this.roundTimeoutAtMs = Math.max(this.roundTimeoutAtMs, this.activeAnswerShownAtMs + PAIR_SECOND_WINDOW_MS);
+      return;
+    }
+    if (shownAtMs >= this.activeAnswerShownAtMs) {
       this.activeAnswerShownAtMs = shownAtMs;
     }
   }
@@ -594,6 +618,7 @@ export class CalloutEngine {
           expectedLane,
           shotLane: null,
           pointsDelta: 0,
+          kind: this.roundKind,
         });
       }
       this.timeouts += 1;
@@ -797,6 +822,9 @@ export class CalloutEngine {
         // For step #2 in Stage 3, start measuring latency from when #2 is active
         const unlockMs = this.secondTargetUnlockAtMs ?? callerReceivedAtMs;
         this.activeAnswerShownAtMs = Math.max(callerReceivedAtMs, unlockMs);
+        // Temporary anchor: target #2 gets at least PAIR_SECOND_WINDOW_MS from it; the deadline never shrinks.
+        this.roundTimeoutAtMs = Math.max(this.roundTimeoutAtMs, this.activeAnswerShownAtMs + PAIR_SECOND_WINDOW_MS);
+        this.pairSecondPaintConfirmed = false;
       }
       return { accepted: true, outcome: "hit" };
     }
@@ -1153,6 +1181,7 @@ export class CalloutEngine {
     this.previousLane = null;
     this.shiftedCount = 0;
     this.activeAnswerShownAtMs = nowMs;
+    this.pairSecondPaintConfirmed = false;
     this.resetLaneVisuals();
     this.changeSwitched = false;
     this.changeSwitchAtMs = null;

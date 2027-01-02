@@ -1015,6 +1015,156 @@ async function run() {
       console.log("PASS [f5-manual] unnamed Shooter: blank window closed, windows " + manualPagesBefore + "->" + manualPagesAfter + ", shifted=" + manualShifted);
       await manualCtx.close();
     }
+    // === 10. Pair step 2 window (Claude 8301490176): target #2 shot after the old deadline but within 1.800 ms of its paint still scores ===
+    {
+      const lateCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+      // Fixed seed 5: DENSE HOLD + TWO TARGETS in the final stretch.
+      await lateCtx.addInitScript(() => {
+        crypto.getRandomValues = (arr) => {
+          arr.fill(5);
+          return arr;
+        };
+      });
+      const callerL = await lateCtx.newPage();
+      const shooterL = await lateCtx.newPage();
+      attachErrorLog(callerL, "callerL");
+      attachErrorLog(shooterL, "shooterL");
+      const roomL = "pair-late-" + Date.now();
+      await callerL.goto(BASE_URL + "/callout-caller.html?room=" + roomL, { waitUntil: "networkidle" });
+      await shooterL.goto(BASE_URL + "/callout-shooter.html?room=" + roomL, { waitUntil: "networkidle" });
+      await callerL.waitForFunction(() => document.getElementById("caller-conn-pill")?.classList.contains("connected"), { timeout: 6000 });
+
+      async function lateInfo() {
+        return callerL.evaluate(() => {
+          const cmd = document.getElementById("caller-command")?.textContent || "";
+          const cards = Array.from(document.querySelectorAll("#caller-lanes .lane-block"));
+          let pos = -1;
+          for (let i = 0; i < cards.length; i++) {
+            const tag = cards[i].querySelector(".lane-tag")?.textContent || "";
+            if (tag.includes("CALL THIS") || tag.includes("CALL NOW")) pos = i;
+          }
+          const pairCard = cards.some((card) => card.classList.contains("caller-target-2"));
+          return {
+            cmd,
+            pos,
+            secondNow: cards.some((card) => (card.querySelector(".lane-tag")?.textContent || "").includes("CALL NOW")),
+            pair: pairCard || cmd.includes("CALL #1") || cmd.includes("WAIT #2") || cmd.includes(" THEN ") || cmd.includes("NOW CALL #2"),
+            hold: cmd.includes("HOLD"),
+            timeout: cmd.includes("TIMEOUT"),
+            playing: document.body.classList.contains("state-playing"),
+            finished: document.body.classList.contains("state-finished"),
+            reminder: document.body.classList.contains("state-reminder"),
+            timeLeft: Number((document.getElementById("caller-time")?.textContent || "0").replace("s", "")),
+            score: Number(document.getElementById("caller-score")?.textContent || "0"),
+            streak: Number((document.getElementById("caller-streak")?.textContent || "0").split(" ")[0]),
+          };
+        });
+      }
+      async function shooterStageL() {
+        return shooterL.evaluate(() => document.getElementById("shooter-stage")?.textContent || "");
+      }
+
+      let lateDone = false;
+      for (let match = 0; match < 6 && !lateDone; match++) {
+        await callerL.click("#caller-hero-btn");
+        await callerL.waitForFunction(() => document.body.classList.contains("state-practice"), { timeout: 5000 });
+        await shooterL.keyboard.press("s");
+        await callerL.waitForFunction(() => document.body.classList.contains("state-playing"), { timeout: 8000 });
+        const deadline = Date.now() + 70000;
+        let seenKey = "";
+        let seenAt = 0;
+        while (Date.now() < deadline && !lateDone) {
+          const info = await lateInfo();
+          if (info.finished) break;
+          if (info.reminder) {
+            await shooterL.keyboard.press("1");
+            await callerL.waitForTimeout(200);
+            continue;
+          }
+          if (!info.playing) {
+            await callerL.waitForTimeout(100);
+            continue;
+          }
+          const key = info.cmd + "|" + info.pos;
+          if (key !== seenKey) {
+            seenKey = key;
+            seenAt = Date.now();
+          }
+          if (info.pair && info.pos >= 0 && !info.secondNow && info.timeLeft < 19) {
+            const roundSeenAt = seenAt;
+            // Old round limit for a final-stretch round: 3.000 ms down to 1.800 ms over the match.
+            const elapsed = 60000 - info.timeLeft * 1000;
+            const oldLimit = Math.round(3000 - 1200 * Math.max(0, Math.min(1, elapsed / 60000)));
+            // Hit target #1 late, about 1.300 ms after the round appeared, still before the old deadline.
+            const waitFirst = roundSeenAt + 1300 - Date.now();
+            if (waitFirst > 0) await callerL.waitForTimeout(waitFirst);
+            const beforeInfo = await lateInfo();
+            assert(beforeInfo.pair && beforeInfo.pos >= 0 && !beforeInfo.secondNow, "pair round ended before the late first hit");
+            const firstPos = beforeInfo.pos;
+            const score0 = beforeInfo.score;
+            const streak0 = beforeInfo.streak;
+            await dispatchKey(shooterL, { code: "Digit" + (firstPos + 1), key: String(firstPos + 1) });
+            const firstHitAt = Date.now();
+            await shooterL.waitForFunction(() => (document.getElementById("shooter-stage")?.textContent || "").includes("TARGET 2/2"), undefined, { timeout: 3000 });
+            const midInfo = await lateInfo();
+            const secondPos = midInfo.pos;
+            assert(secondPos >= 0, "pair second target position missing");
+            const scoreAfterFirst = midInfo.score;
+            // Shoot target #2 about 2.600 ms after the round appeared: after the old deadline, within 1.800 ms of the step 2 paint.
+            const targetShotAt = roundSeenAt + 2600;
+            const waitSecond = targetShotAt - Date.now();
+            if (waitSecond > 0) await callerL.waitForTimeout(waitSecond);
+            const stageBeforeSecond = await shooterStageL();
+            const beforeSecond = await lateInfo();
+            assert(stageBeforeSecond.includes("TARGET 2/2"), "step 2 was no longer open before the late second shot: " + stageBeforeSecond + " / " + beforeSecond.cmd);
+            const secondShotAt = Date.now();
+            await dispatchKey(shooterL, { code: "Digit" + (secondPos + 1), key: String(secondPos + 1) });
+            await callerL.waitForTimeout(300);
+            const afterInfo = await lateInfo();
+            const firstDelta = 100 + Math.min(streak0, 5) * 20;
+            const secondDelta = 100 + Math.min(streak0 + 1, 5) * 20 + 50;
+            const gainedSecond = afterInfo.score - scoreAfterFirst;
+            const sinceRoundSeen = secondShotAt - roundSeenAt;
+            assert(sinceRoundSeen > oldLimit, "second shot was not after the old deadline: " + sinceRoundSeen + " <= " + oldLimit);
+            assert(gainedSecond === secondDelta, "late target #2 did not score: gained " + gainedSecond + ", expected " + secondDelta + ", cmd " + afterInfo.cmd);
+            assert(scoreAfterFirst - score0 === firstDelta, "first hit delta " + (scoreAfterFirst - score0) + " expected " + firstDelta);
+            report.pairLateSecond = {
+              seed: 5,
+              timeLeftSec: info.timeLeft,
+              oldLimitMsApprox: oldLimit,
+              firstHitAfterRoundSeenMs: firstHitAt - roundSeenAt,
+              secondShotAfterRoundSeenMs: sinceRoundSeen,
+              secondShotAfterFirstHitMs: secondShotAt - firstHitAt,
+              gainedSecond,
+              expectedSecond: secondDelta,
+            };
+            console.log(
+              "PASS [pair-late] target #2 shot " + sinceRoundSeen + " ms after the round appeared (old limit about " + oldLimit +
+                " ms, " + (secondShotAt - firstHitAt) + " ms after the first hit) scored +" + gainedSecond
+            );
+            lateDone = true;
+            break;
+          }
+          if (info.pos >= 0 && !info.hold) {
+            await callerL.waitForTimeout(350);
+            const again = await lateInfo();
+            if (again.pos >= 0 && !again.hold && again.cmd === info.cmd) {
+              if (again.pair && !again.secondNow && again.timeLeft < 19) continue;
+              await dispatchKey(shooterL, { code: "Digit" + (again.pos + 1), key: String(again.pos + 1) });
+              if (again.pair) {
+                await callerL.waitForTimeout(350);
+                const mid = await lateInfo();
+                if (mid.secondNow && mid.pos >= 0) await dispatchKey(shooterL, { code: "Digit" + (mid.pos + 1), key: String(mid.pos + 1) });
+              }
+            }
+          }
+          await callerL.waitForTimeout(60);
+        }
+      }
+      assert(lateDone, "did not find a late two-target turn in the final stretch");
+      await lateCtx.close();
+    }
+
     assert(consoleErrors.length === 0, "Console/page errors: " + consoleErrors.join("; "));
 
     if (EVIDENCE_FILE) {

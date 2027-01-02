@@ -39,6 +39,13 @@ export interface CalloutConfig {
 
 export type TurnOutcome = "hit" | "wrong" | "timeout" | "hold_ok" | "hold_fail";
 
+/** Match, round and step captured by the Caller when a paint confirmation is scheduled. */
+export interface CallerPaintRef {
+  matchId: string;
+  roundNumber: number;
+  stepIndex: 1 | 2;
+}
+
 export interface LatencyTurnRecord {
   roundNumber: number;
   stage: CalloutStage;

@@ -539,8 +539,14 @@ function broadcastAndRender(nowMs: number): void {
   const cueKey = `${callerState.matchId}:${callerState.roundNumber}:${callerState.shiftedCount}:${callerState.currentTargetLane}:${callerState.secondTargetVisible}`;
   if (callerState.status === "playing" && callerState.roundActive && cueKey !== lastPaintedCueKey) {
     lastPaintedCueKey = cueKey;
+    // Capture match, round and step now, when the paint is scheduled, not when the frame callback runs.
+    const paintedRef = {
+      matchId: callerState.matchId,
+      roundNumber: callerState.roundNumber,
+      stepIndex: (callerState.roundKind === "pair" && callerState.lanes.some((lane) => lane.isCleared) ? 2 : 1) as 1 | 2,
+    };
     requestAnimationFrame(() => {
-      engine.markCallerAnswerPainted(Date.now());
+      engine.markCallerAnswerPainted(Date.now(), paintedRef);
     });
   }
 }
