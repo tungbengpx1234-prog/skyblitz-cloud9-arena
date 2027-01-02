@@ -329,3 +329,24 @@ Results on the prepared files, run outside the IDE:
 - `npm run build`: exit 0.
 - `npm run test:e2e` (booth soak): passed, 0 console errors.
 - `npm run test:e2e:playable`: passed five consecutive runs, plus one final rerun on the exact reference tree, including `PASS [f5]` and `PASS [f5-manual]`, layout, resize, card height, `PASS [pair]` and `PASS [leak]`. The same new e2e on the unchanged `48642008` build fails with "F5: Caller content should shift right after Start practice following a reload".
+
+## Second-target timing fix, round 7 (02/01/2027, UTC+7)
+
+Branch: `feat/callout-playable-20270102`, starting from `f393839`. Not merged into `main`. This entry was added after Claude's review 8302506435, which passed `7e81332` and the Windows package with SHA-256 `b7f05bbf56b542baffcaae0e3b7348e62bab4deb3171e316990d50caf08337c0`.
+
+The code and tests for `7e81332` were written with scripts outside the IDE, not in WebStorm. The fix gives target #2 of a pair round at least 1,800 ms. In `tests/fixtures-same-clock.json`, only seeds 5, 22 and 38 changed; the other 37 seeds are byte-identical.
+
+This documentation commit, which adds this log entry and updates `AI_SHOWCASE.md` line 36, was also written and committed outside WebStorm.
+
+Outside the IDE:
+- One `npm test` run on 02/01/2027 started at 14:33:59 and ended at about 14:34:06 (UTC+7). The result was 117/118 passed. `tests/callout-shooter-required-steps.test.ts` took 5,110 ms and exceeded the 5,000 ms test timeout.
+- Three reruns, started at 14:49:23, 14:49:31 and 14:49:38 (UTC+7), each passed 118/118. A run on a clean copy of `7e81332`, started at 14:51:33 (UTC+7), also passed 118/118. In the clean copy, the same `callout-shooter-required-steps` test took 4,966 ms.
+
+Inside WebStorm, after committing `7e81332`, on 02/01/2027 (UTC+7):
+- WebStorm had stopped when the box restarted. It was reopened at 15:35 with the same configuration home. The WebStorm Git Log showed HEAD `7e813327` on `feat/callout-playable-20270102`.
+- Run configuration **Vitest Unit Tests** (`npm test`), started at 15:37:58: 19 test files passed (19), 118 tests passed (118), duration 6.81 s, exit code 0. `tests/callout-shooter-required-steps.test.ts` took 4,914 ms, close to its 5,000 ms limit.
+- Run configuration **Production Build** (`npm run build`), at about 15:38:27: `✓ built in 383ms`, exit code 0.
+
+Commits:
+1. `7e81332` — `fix(callout): give pair step 2 at least 1.800 ms after target #1 (Claude 8301490176)`
+2. (this commit) — `docs(callout): record second-target timing fix in WebStorm log and AI_SHOWCASE`

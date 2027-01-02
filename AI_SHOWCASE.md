@@ -33,7 +33,7 @@ ChatGPT read the scoring code and found that it judged a shot by when it arrived
 - **Git tool window** for diffs, patches and commits.
 
 ## What it did not do
-The first playable CALLOUT prototype and its sync fixes, the change to named shapes, and one rework of six commits were written outside the IDE. The test suite was then run on them in WebStorm. In the other sessions an assistant typed, pasted or patched the code into WebStorm. The log in `docs/WEBSTORM_LOG.md` says so, session by session.
+The first playable CALLOUT prototype and its sync fixes, the change to named shapes, one rework of six commits, and the second-target timing fix were written outside the IDE. The test suite was then run on them in WebStorm. In the other sessions an assistant typed, pasted or patched the code into WebStorm. The log in `docs/WEBSTORM_LOG.md` says so, session by session.
 
 ## What I would tell another team
 - Give the checker a different job from the builder.
