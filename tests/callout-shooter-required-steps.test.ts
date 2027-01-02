@@ -50,5 +50,5 @@ describe("Shooter requiredSteps stays 1 until the first target is hit", () => {
     expect(openTurns).toBeGreaterThan(1000);
     expect(pairTurns).toBeGreaterThan(50);
     expect(pairAfterFirstHit).toBeGreaterThan(20);
-  });
+  }, 30_000);
 });

@@ -350,3 +350,13 @@ Inside WebStorm, after committing `7e81332`, on 02/01/2027 (UTC+7):
 Commits:
 1. `7e81332` — `fix(callout): give pair step 2 at least 1.800 ms after target #1 (Claude 8301490176)`
 2. (this commit) — `docs(callout): record second-target timing fix in WebStorm log and AI_SHOWCASE`
+
+## Test timeout for callout-shooter-required-steps (Claude 8303386195)
+
+On 02/01/2027 (UTC+7), in WebStorm:
+- In the WebStorm editor, `tests/callout-shooter-required-steps.test.ts` was given a 30,000 ms timeout (third argument of `it`). The number of simulated matches is unchanged (4 variant sets × 40 seeds). No other file under `src/` or `tests/` changed, so the code that runs in the browser is the same as `7e81332`.
+- Run configuration **Vitest Unit Tests** (`npm test`), started at 16:18:05: 19 test files passed (19), 118 tests passed (118), duration 7.51 s, exit code 0; callout-shooter-required-steps.test.ts took 5022 ms (the test itself took 5019 ms).
+- Committed from the WebStorm Commit tool window.
+
+Commit:
+1. (this commit) — `test(callout): 30 s timeout for required-steps simulation (Claude 8303386195)`
